@@ -38,6 +38,36 @@ public interface RankingSnapshotRepository extends JpaRepository<RankingSnapshot
     Optional<String> findLatestPeriodKey(@Param("periodType") PeriodType periodType,
                                           @Param("scopeType") ScopeType scopeType);
 
+    /** TWO_DAY 직전 스냅샷(현재 라운드보다 앞선 라운드 중 가장 최근) 라운드 id. */
+    @Query("select max(r.round.id) from RankingSnapshot r "
+            + "where r.periodType = :periodType and r.scopeType = :scopeType and r.round.id < :roundId")
+    Optional<Long> findPreviousRoundId(@Param("periodType") PeriodType periodType,
+                                        @Param("scopeType") ScopeType scopeType,
+                                        @Param("roundId") Long roundId);
+
+    /** WEEKLY/MONTHLY 직전 스냅샷의 period_key. findLatestPeriodKey와 같은 이유로 TWO_DAY에는 쓰면 안 된다. */
+    @Query("select max(r.periodKey) from RankingSnapshot r "
+            + "where r.periodType = :periodType and r.scopeType = :scopeType and r.periodKey < :periodKey")
+    Optional<String> findPreviousPeriodKey(@Param("periodType") PeriodType periodType,
+                                            @Param("scopeType") ScopeType scopeType,
+                                            @Param("periodKey") String periodKey);
+
+    /**
+     * 한 스냅샷의 (userId, rank)만 가볍게 가져온다 — rankChange 계산용으로 Map&lt;userId, rank&gt;를 한 번에
+     * 만들기 위함(유저별 조회 N+1 방지). TWO_DAY도 period_key = round_id 문자열이라 그대로 쓸 수 있다.
+     * (period_type, scope_type, period_key, user_id) 유니크 인덱스(V11)를 탄다.
+     */
+    @Query("select r.user.id as userId, r.rank as previousRank from RankingSnapshot r "
+            + "where r.periodType = :periodType and r.scopeType = :scopeType and r.periodKey = :periodKey")
+    List<UserRank> findUserRanksByPeriodKey(@Param("periodType") PeriodType periodType,
+                                            @Param("scopeType") ScopeType scopeType,
+                                            @Param("periodKey") String periodKey);
+
+    interface UserRank {
+        Long getUserId();
+        Integer getPreviousRank();
+    }
+
     @Query("select r from RankingSnapshot r join fetch r.user "
             + "where r.periodType = :periodType and r.scopeType = :scopeType and r.periodKey = :periodKey "
             + "order by r.rank asc")

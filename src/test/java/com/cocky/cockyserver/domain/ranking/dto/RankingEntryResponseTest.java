@@ -35,7 +35,7 @@ class RankingEntryResponseTest {
     void 익명이_아니면_실명을_반환한다() {
         User user = user("홍길동");
 
-        RankingEntryResponse response = RankingEntryResponse.from(snapshotFor(user));
+        RankingEntryResponse response = RankingEntryResponse.from(snapshotFor(user), null, 0);
 
         assertEquals("홍길동", response.nickname());
     }
@@ -46,7 +46,7 @@ class RankingEntryResponseTest {
         user.updateAnonymousNickname("파란 재귀함수");
         user.updateAnonymousDefault(true);
 
-        RankingEntryResponse response = RankingEntryResponse.from(snapshotFor(user));
+        RankingEntryResponse response = RankingEntryResponse.from(snapshotFor(user), null, 0);
 
         assertEquals("파란 재귀함수", response.nickname());
     }

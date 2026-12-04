@@ -126,6 +126,32 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
         Long getAttemptedUserCount();
     }
 
+    /**
+     * 랭킹 응답의 solvedCount. 해당 라운드 문제 중 마지막 제출(is_latest)이 AC인 문제 수(distinct problem).
+     * 점수 집계(aggregateLatestScoreByUserForRound)와 같은 기준이다 — 정답 후 오답을 재제출하면 점수가
+     * 0이 되므로 해결 수에서도 뺀다. (is_latest는 (user, problem)당 1건이라 distinct는 방어용이다.)
+     */
+    @Query("select s.user.id as userId, count(distinct s.problem.id) as solvedCount "
+            + "from Submission s where s.latest = true "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
+            + "and s.problem.round.id = :roundId "
+            + "group by s.user.id")
+    List<UserSolvedCount> countSolvedProblemsByUserForRound(@Param("roundId") Long roundId);
+
+    /** WEEKLY/MONTHLY용 — 점수 집계(aggregateLatestScoreByUserForPeriod)와 같은 round_date 기간·is_latest 기준. */
+    @Query("select s.user.id as userId, count(distinct s.problem.id) as solvedCount "
+            + "from Submission s where s.latest = true "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
+            + "and s.problem.round.roundDate between :start and :end "
+            + "group by s.user.id")
+    List<UserSolvedCount> countSolvedProblemsByUserForPeriod(
+            @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    interface UserSolvedCount {
+        Long getUserId();
+        Long getSolvedCount();
+    }
+
     interface UserScoreAggregate {
         Long getUserId();
         BigDecimal getTotalScore();
