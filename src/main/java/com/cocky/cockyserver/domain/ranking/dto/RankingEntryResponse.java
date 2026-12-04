@@ -4,7 +4,12 @@ import com.cocky.cockyserver.domain.ranking.entity.RankingSnapshot;
 import com.cocky.cockyserver.domain.user.entity.User;
 import java.math.BigDecimal;
 
-public record RankingEntryResponse(Integer rank, Long userId, String nickname, BigDecimal score) {
+/**
+ * rankChange = 직전 동일 기간 스냅샷 순위 - 현재 순위(양수면 상승). 직전 스냅샷에 없던 유저이거나 직전
+ * 스냅샷 자체가 없으면 null(프론트에서 NEW 표시). solvedCount = 해당 기간에 AC를 받은 distinct 문제 수.
+ */
+public record RankingEntryResponse(Integer rank, Long userId, String nickname, BigDecimal score,
+                                   Integer rankChange, long solvedCount) {
 
     /**
      * 이름은 스냅샷에 저장돼 있지 않고 {@code snapshot.getUser()}(FK 연관관계)로 매번 조회 시점의
@@ -20,9 +25,11 @@ public record RankingEntryResponse(Integer rank, Long userId, String nickname, B
      * (toggle API가 항상 nickname을 먼저 채운 뒤 anonymousDefault를 켜므로
      * isAnonymousDefault=true인데 anonymousNickname이 null인 상태는 정상 경로에서 발생하지 않는다.)
      */
-    public static RankingEntryResponse from(RankingSnapshot snapshot) {
+    public static RankingEntryResponse from(RankingSnapshot snapshot, Integer previousRank, long solvedCount) {
         User user = snapshot.getUser();
         String nickname = user.isAnonymousDefault() ? user.getAnonymousNickname() : user.getName();
-        return new RankingEntryResponse(snapshot.getRank(), user.getId(), nickname, snapshot.getScore());
+        Integer rankChange = previousRank == null ? null : previousRank - snapshot.getRank();
+        return new RankingEntryResponse(snapshot.getRank(), user.getId(), nickname, snapshot.getScore(),
+                rankChange, solvedCount);
     }
 }
