@@ -125,6 +125,136 @@ class SubmissionHistoryControllerTest {
                 .andExpect(jsonPath("$.content[0].verdict").value("AC"));
     }
 
+    // ── 필터(from/to/problemId) ─────────────────────────────────────────────────────
+    // BASE = 2026-07-06T00:00 KST. submitted_at은 KST 벽시계 시각으로 저장된다.
+
+    private Problem persistProblem(String title) {
+        Problem another = new Problem(problem.getRound(), title, "내용", Language.JAVA, Difficulty.HARD, false);
+        entityManager.persist(another);
+        return another;
+    }
+
+    private Submission persistSubmission(User owner, Problem target, Verdict verdict, int hoursAfterBase) {
+        Submission submission = new Submission(owner, target, Language.JAVA, "print(1)", false);
+        submission.updateResult(verdict, new BigDecimal("10.00"));
+        ReflectionTestUtils.setField(submission, "submittedAt", BASE.plusHours(hoursAfterBase));
+        entityManager.persist(submission);
+        return submission;
+    }
+
+    @Test
+    void 기간은_from을_포함하고_to는_포함하지_않는다() throws Exception {
+        persistSubmission(me, Verdict.WA, 0);   // from 이전
+        persistSubmission(me, Verdict.RE, 1);   // == from → 포함
+        persistSubmission(me, Verdict.TLE, 2);
+        persistSubmission(me, Verdict.AC, 3);   // == to → 제외
+
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("from", "2026-07-06T01:00:00+09:00")
+                        .param("to", "2026-07-06T03:00:00+09:00")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].verdict").value("TLE"))
+                .andExpect(jsonPath("$.content[1].verdict").value("RE"));
+    }
+
+    @Test
+    void 오프셋이_달라도_같은_순간으로_비교한다() throws Exception {
+        persistSubmission(me, Verdict.WA, 1);
+        persistSubmission(me, Verdict.AC, 2);
+
+        // 2026-07-05T17:00Z == 2026-07-06T02:00+09:00
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("from", "2026-07-05T17:00:00Z")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].verdict").value("AC"));
+    }
+
+    @Test
+    void problemId만_주면_해당_문제의_본인_제출만_내려준다() throws Exception {
+        Problem hard = persistProblem("최단 경로");
+        persistSubmission(me, problem, Verdict.WA, 1);
+        persistSubmission(me, hard, Verdict.TLE, 2);
+        persistSubmission(me, hard, Verdict.AC, 3);
+        persistSubmission(other, hard, Verdict.AC, 4);
+
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("problemId", String.valueOf(hard.getId()))
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].verdict").value("AC"))
+                .andExpect(jsonPath("$.content[1].verdict").value("TLE"))
+                .andExpect(jsonPath("$.content[0].problemTitle").value("최단 경로"));
+    }
+
+    @Test
+    void 기간과_problemId를_함께_주면_두_조건을_모두_만족하는_제출만_내려준다() throws Exception {
+        Problem hard = persistProblem("최단 경로");
+        persistSubmission(me, hard, Verdict.WA, 1);       // 기간 밖
+        persistSubmission(me, hard, Verdict.TLE, 2);      // 매칭
+        persistSubmission(me, problem, Verdict.AC, 2);    // 다른 문제
+        persistSubmission(me, hard, Verdict.AC, 5);       // 기간 밖(to 이후)
+
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("from", "2026-07-06T02:00:00+09:00")
+                        .param("to", "2026-07-06T05:00:00+09:00")
+                        .param("problemId", String.valueOf(hard.getId()))
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].verdict").value("TLE"));
+    }
+
+    @Test
+    void from이_to와_같거나_늦으면_400이다() throws Exception {
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("from", "2026-07-06T03:00:00+09:00")
+                        .param("to", "2026-07-06T03:00:00+09:00")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PERIOD"));
+
+        // 오프셋이 달라도 순간 기준: 2026-07-05T19:00Z == 04:00 KST > 03:00 KST
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("from", "2026-07-05T19:00:00Z")
+                        .param("to", "2026-07-06T03:00:00+09:00")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_PERIOD"));
+    }
+
+    @Test
+    void 날짜_형식이_잘못되면_400이다() throws Exception {
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("from", "2026/07/06")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void 필터를_걸어도_submittedAt_역순_동시각이면_id_역순이고_sort는_무시한다() throws Exception {
+        Submission first = persistSubmission(me, Verdict.WA, 2);
+        Submission second = persistSubmission(me, Verdict.TLE, 2);   // first와 동시각, id가 더 큼
+        Submission latest = persistSubmission(me, Verdict.AC, 3);
+        persistSubmission(me, Verdict.RE, 1);
+
+        mockMvc.perform(get("/api/v1/submissions/me")
+                        .param("from", "2026-07-06T02:00:00+09:00")
+                        .param("problemId", String.valueOf(problem.getId()))
+                        .param("sort", "submittedAt,asc")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content[0].submissionId").value(latest.getId()))
+                .andExpect(jsonPath("$.content[1].submissionId").value(second.getId()))
+                .andExpect(jsonPath("$.content[2].submissionId").value(first.getId()));
+    }
+
     @Test
     void 본인_제출_상세는_코드와_문제_정보를_내려준다() throws Exception {
         Submission mine = persistSubmission(me, Verdict.AC, 1);

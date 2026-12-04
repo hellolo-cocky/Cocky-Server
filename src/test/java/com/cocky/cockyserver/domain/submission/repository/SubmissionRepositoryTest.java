@@ -187,7 +187,7 @@ class SubmissionRepositoryTest {
         persistSubmission(other, easy, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(4));
 
         Page<SubmissionRepository.SubmissionHistoryRow> page =
-                submissionRepository.findHistoryByUserId(me.getId(), PageRequest.of(0, 20));
+                submissionRepository.findHistoryByUserId(me.getId(), null, null, null, PageRequest.of(0, 20));
 
         assertThat(page.getTotalElements()).isEqualTo(3);
         // 최신순: 3시간(PENDING) → 2시간(AC) → 1시간(WA). PENDING도 기록에는 보인다.
@@ -210,7 +210,7 @@ class SubmissionRepositoryTest {
         }
 
         Page<SubmissionRepository.SubmissionHistoryRow> second =
-                submissionRepository.findHistoryByUserId(me.getId(), PageRequest.of(1, 2));
+                submissionRepository.findHistoryByUserId(me.getId(), null, null, null, PageRequest.of(1, 2));
 
         assertThat(second.getTotalElements()).isEqualTo(5);
         assertThat(second.getTotalPages()).isEqualTo(3);
@@ -232,7 +232,7 @@ class SubmissionRepositoryTest {
         statistics().clear();
 
         Page<SubmissionRepository.SubmissionHistoryRow> page =
-                submissionRepository.findHistoryByUserId(me.getId(), PageRequest.of(0, 2));
+                submissionRepository.findHistoryByUserId(me.getId(), null, null, null, PageRequest.of(0, 2));
         // 제목까지 읽어도 추가 쿼리가 없어야 한다(엔티티 + lazy problem 조회였다면 제출 수만큼 늘어난다).
         page.getContent().forEach(row -> assertThat(row.getProblemTitle()).startsWith("문제"));
 
@@ -250,7 +250,7 @@ class SubmissionRepositoryTest {
         entityManager.flush();
         entityManager.clear();
 
-        var page = submissionRepository.findHistoryByUserId(me.getId(), PageRequest.of(0, 20));
+        var page = submissionRepository.findHistoryByUserId(me.getId(), null, null, null, PageRequest.of(0, 20));
 
         assertThat(page.getContent().stream().map(SubmissionSummaryResponse::from).toList())
                 .extracting(SubmissionSummaryResponse::aiScore)

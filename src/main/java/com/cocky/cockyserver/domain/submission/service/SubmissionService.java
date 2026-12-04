@@ -18,6 +18,7 @@ import com.cocky.cockyserver.domain.submission.dto.SubmissionResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionSummaryResponse;
 import com.cocky.cockyserver.domain.submission.entity.Submission;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
+import com.cocky.cockyserver.domain.submission.exception.InvalidSubmissionPeriodException;
 import com.cocky.cockyserver.domain.submission.exception.LanguageMismatchException;
 import com.cocky.cockyserver.domain.submission.exception.RoundClosedException;
 import com.cocky.cockyserver.domain.submission.exception.SubmissionNotFoundException;
@@ -33,6 +34,7 @@ import com.cocky.cockyserver.domain.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -207,11 +209,30 @@ public class SubmissionService {
         return timeScore.add(readabilityScore).add(originalityScore);
     }
 
-    /** 정렬은 쿼리에 고정돼 있어 클라이언트의 sort 파라미터는 버린다. size는 {@link #MAX_HISTORY_PAGE_SIZE}로 제한. */
-    public Page<SubmissionSummaryResponse> getMySubmissions(Long userId, Pageable pageable) {
+    /**
+     * 정렬은 쿼리에 고정(submittedAt DESC, id DESC)돼 있어 클라이언트의 sort 파라미터는 버린다.
+     * size는 {@link #MAX_HISTORY_PAGE_SIZE}로 제한. 필터는 전부 optional이고 기간은 [from, to) 반개구간.
+     */
+    public Page<SubmissionSummaryResponse> getMySubmissions(Long userId, OffsetDateTime from, OffsetDateTime to,
+                                                            Long problemId, Pageable pageable) {
+        // OffsetDateTime 비교는 오프셋이 달라도 같은 순간(instant) 기준이다.
+        if (from != null && to != null && !from.isBefore(to)) {
+            throw new InvalidSubmissionPeriodException(
+                    "조회 기간의 from은 to보다 앞서야 합니다. from=%s, to=%s".formatted(from, to));
+        }
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(),
                 Math.min(pageable.getPageSize(), MAX_HISTORY_PAGE_SIZE));
-        return submissionRepository.findHistoryByUserId(userId, unsorted).map(SubmissionSummaryResponse::from);
+        return submissionRepository.findHistoryByUserId(userId, toServerTime(from), toServerTime(to), problemId,
+                        unsorted)
+                .map(SubmissionSummaryResponse::from);
+    }
+
+    /**
+     * submitted_at은 오프셋 없는 KST 벽시계 시각(DATETIME)으로 저장되므로, 클라이언트가 어떤 오프셋으로
+     * 보내든(Z, +09:00 등) 서버 시간대(clock — KST 고정)의 LocalDateTime으로 맞춘 뒤 비교한다.
+     */
+    private LocalDateTime toServerTime(OffsetDateTime time) {
+        return time == null ? null : time.atZoneSameInstant(clock.getZone()).toLocalDateTime();
     }
 
     public SubmissionDetailResponse getSubmissionDetail(Long userId, Long submissionId) {

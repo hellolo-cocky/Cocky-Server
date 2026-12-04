@@ -23,15 +23,30 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      * DTO 변환 시 {@code problem}을 건드리면 제출마다 problem 조회가 나가는 N+1이 된다.
      * 정렬은 쿼리에 고정(최신순, 동시각이면 id 역순)하고 호출부는 정렬 없는 Pageable만 넘긴다.
      * PENDING도 기록에는 그대로 보여준다(오답 집계의 PENDING 제외 규칙과 별개).
+     *
+     * <p>필터(from/to/problemId)는 전부 optional — null이면 해당 조건을 건너뛴다({@code :x is null or ...}).
+     * 기간은 submittedAt 기준 [from, to) 반개구간. 조합별로 메서드를 나누지 않고 쿼리 하나로 처리하며,
+     * MySQL Connector/J 기본값(클라이언트 측 prepared statement)에서는 값이 리터럴로 들어가 옵티마이저가
+     * {@code NULL IS NULL}을 상수로 접어 V14/V15 인덱스를 그대로 탄다.
      */
     @Query(value = "select s.id as submissionId, p.id as problemId, p.title as problemTitle, "
             + "p.difficulty as difficulty, s.language as language, s.verdict as verdict, s.score as score, "
             + "s.timeScore as timeScore, s.readabilityScore as readabilityScore, "
             + "s.originalityScore as originalityScore, s.submittedAt as submittedAt "
             + "from Submission s join s.problem p where s.user.id = :userId "
+            + "and (:from is null or s.submittedAt >= :from) "
+            + "and (:to is null or s.submittedAt < :to) "
+            + "and (:problemId is null or p.id = :problemId) "
             + "order by s.submittedAt desc, s.id desc",
-            countQuery = "select count(s) from Submission s where s.user.id = :userId")
-    Page<SubmissionHistoryRow> findHistoryByUserId(@Param("userId") Long userId, Pageable pageable);
+            countQuery = "select count(s) from Submission s where s.user.id = :userId "
+                    + "and (:from is null or s.submittedAt >= :from) "
+                    + "and (:to is null or s.submittedAt < :to) "
+                    + "and (:problemId is null or s.problem.id = :problemId)")
+    Page<SubmissionHistoryRow> findHistoryByUserId(@Param("userId") Long userId,
+                                                   @Param("from") LocalDateTime from,
+                                                   @Param("to") LocalDateTime to,
+                                                   @Param("problemId") Long problemId,
+                                                   Pageable pageable);
 
     /**
      * 본인 제출 상세. 소유자 조건을 쿼리에 넣어 "없는 제출"과 "남의 제출"을 구분할 수 없게 한다

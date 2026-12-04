@@ -12,6 +12,7 @@ import com.cocky.cockyserver.domain.ranking.exception.RankingNotFoundException;
 import com.cocky.cockyserver.domain.ranking.exception.UnsupportedRankingCombinationException;
 import com.cocky.cockyserver.domain.round.exception.RoundNotFoundException;
 import com.cocky.cockyserver.domain.run.exception.RunRateLimitExceededException;
+import com.cocky.cockyserver.domain.submission.exception.InvalidSubmissionPeriodException;
 import com.cocky.cockyserver.domain.submission.exception.LanguageMismatchException;
 import com.cocky.cockyserver.domain.submission.exception.RoundClosedException;
 import com.cocky.cockyserver.domain.submission.exception.SubmissionNotFoundException;
@@ -155,6 +156,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleUserNotFound(UserNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse("USER_NOT_FOUND", e.getMessage()));
+    }
+
+    @ExceptionHandler(InvalidSubmissionPeriodException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidSubmissionPeriod(InvalidSubmissionPeriodException e) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponse("INVALID_PERIOD", e.getMessage()));
     }
 
     @ExceptionHandler(SubmissionNotFoundException.class)
