@@ -1,7 +1,9 @@
 package com.cocky.cockyserver.infra.stub;
 
+import com.cocky.cockyserver.infra.judge.JudgeProperties;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import com.cocky.cockyserver.domain.submission.judge.JudgeRequest;
+import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeResult;
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import com.cocky.cockyserver.domain.submission.judge.RunRequest;
@@ -51,7 +53,11 @@ public class StubJudgeService implements JudgeService {
     private static final int DUMMY_TLE_TIME_MS = 5000;
     private static final String STUB_RUN_STDOUT = "[STUB] 코드가 실제로 실행되지 않았습니다.\n";
 
-    public StubJudgeService() {
+    private final JudgeProperties properties;
+
+    /** 채점은 가짜여도 제한값은 실엔진과 같은 judge.* 설정을 보여준다 — 기본 엔진이 stub이라 데모 화면에 그대로 노출된다. */
+    public StubJudgeService(JudgeProperties properties) {
+        this.properties = properties;
         log.warn("============================================================");
         log.warn(" [STUB] StubJudgeService 활성화 — 실제 채점 엔진이 연동되어 있지 않습니다.");
         log.warn(" [STUB] 모든 채점 결과는 가짜(기본 AC/만점)이며 코드가 실제로 실행되지 않습니다.");
@@ -121,5 +127,10 @@ public class StubJudgeService implements JudgeService {
      */
     private int partialPass(int total) {
         return total <= 1 ? 0 : total - 1;
+    }
+
+    @Override
+    public JudgeLimits defaultLimits() {
+        return new JudgeLimits(properties.defaultTimeLimitMs(), properties.defaultMemoryLimitKb());
     }
 }

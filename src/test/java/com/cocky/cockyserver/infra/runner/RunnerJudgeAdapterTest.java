@@ -14,6 +14,7 @@ import static org.springframework.test.web.client.response.MockRestResponseCreat
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import com.cocky.cockyserver.domain.submission.judge.JudgeExecutionException;
+import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeRequest;
 import com.cocky.cockyserver.domain.submission.judge.JudgeResult;
 import com.cocky.cockyserver.domain.submission.judge.RunRequest;
@@ -245,5 +246,10 @@ class RunnerJudgeAdapterTest {
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    @Test
+    void 기본_제한은_judge_설정값을_그대로_돌려준다() {
+        assertThat(adapter.defaultLimits()).isEqualTo(new JudgeLimits(2000, 131072));
     }
 }

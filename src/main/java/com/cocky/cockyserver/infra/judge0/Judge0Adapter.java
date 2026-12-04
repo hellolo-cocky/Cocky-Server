@@ -3,6 +3,7 @@ package com.cocky.cockyserver.infra.judge0;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import com.cocky.cockyserver.domain.submission.judge.JudgeExecutionException;
 import com.cocky.cockyserver.domain.submission.judge.JudgeRequest;
+import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeResult;
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import com.cocky.cockyserver.domain.submission.judge.RunRequest;
@@ -35,6 +36,11 @@ public class Judge0Adapter implements JudgeService {
         this.client = client;
         this.languageMapper = languageMapper;
         this.properties = properties;
+    }
+
+    @Override
+    public JudgeLimits defaultLimits() {
+        return new JudgeLimits(properties.defaultTimeLimitMs(), properties.defaultMemoryLimitKb());
     }
 
     /** Judge0 엔진은 단순 실행(/run)을 지원하지 않는다 — 호출 측(RunService)이 502로 변환한다. */

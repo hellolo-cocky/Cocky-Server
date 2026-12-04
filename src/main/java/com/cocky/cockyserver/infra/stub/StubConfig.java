@@ -1,5 +1,6 @@
 package com.cocky.cockyserver.infra.stub;
 
+import com.cocky.cockyserver.infra.judge.JudgeProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
@@ -14,7 +15,7 @@ public class StubConfig {
 
     @Bean
     @Lazy
-    public StubJudgeService stubJudgeService() {
-        return new StubJudgeService();
+    public StubJudgeService stubJudgeService(JudgeProperties judgeProperties) {
+        return new StubJudgeService(judgeProperties);
     }
 }

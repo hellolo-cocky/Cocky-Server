@@ -6,15 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
+import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeRequest;
 import com.cocky.cockyserver.domain.submission.judge.JudgeResult;
 import com.cocky.cockyserver.domain.submission.judge.TestCaseIO;
+import com.cocky.cockyserver.infra.judge.JudgeProperties;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class StubJudgeServiceTest {
 
-    private final StubJudgeService stub = new StubJudgeService();
+    private final StubJudgeService stub = new StubJudgeService(new JudgeProperties("stub", 3000, 262144));
 
     private static List<TestCaseIO> cases(int count) {
         return java.util.stream.IntStream.range(0, count)
@@ -103,5 +105,10 @@ class StubJudgeServiceTest {
 
         assertEquals(Verdict.AC, result.verdict());
         assertEquals(2, result.passedCount());
+    }
+
+    @Test
+    void 기본_제한은_judge_설정값을_그대로_돌려준다() {
+        assertEquals(new JudgeLimits(3000, 262144), stub.defaultLimits());
     }
 }

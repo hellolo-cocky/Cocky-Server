@@ -1,6 +1,7 @@
 package com.cocky.cockyserver.domain.problem.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -21,7 +22,12 @@ import com.cocky.cockyserver.domain.problem.exception.ProblemNotFoundException;
 import com.cocky.cockyserver.domain.problem.repository.ProblemRepository;
 import com.cocky.cockyserver.domain.round.entity.Round;
 import com.cocky.cockyserver.domain.round.service.RoundService;
+import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository;
+import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.ProblemSubmissionStats;
+import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
+import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import com.cocky.cockyserver.domain.topic.entity.Topic;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -47,7 +53,21 @@ class ProblemServiceTest {
     @Mock
     private RoundService roundService;
 
+    @Mock
+    private SubmissionRepository submissionRepository;
+
     private final Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
+
+    @Mock
+    private JudgeService judgeService;
+
+    private ProblemService service() {
+        return new ProblemService(problemRepository, submissionRepository, roundService, clock, judgeService);
+    }
+
+    private record Stats(Long getSubmissionCount, Long getAcceptedUserCount, Long getAttemptedUserCount)
+            implements ProblemSubmissionStats {
+    }
 
     private Round round() {
         return new Round(new Topic("배열", 1),
@@ -60,7 +80,7 @@ class ProblemServiceTest {
 
     @Test
     void currentRoundProblemsIncludeDifficulty() {
-        ProblemService service = new ProblemService(problemRepository, roundService, clock);
+        ProblemService service = service();
         Round round = round();
         Problem problem = problem(round);
         when(roundService.getCurrentActiveRound()).thenReturn(round);
@@ -73,9 +93,11 @@ class ProblemServiceTest {
 
     @Test
     void problemDetailIncludesDifficulty() {
-        ProblemService service = new ProblemService(problemRepository, roundService, clock);
+        ProblemService service = service();
         Problem problem = problem(round());
         when(problemRepository.findOpenById(anyLong(), eq(NOW))).thenReturn(Optional.of(problem));
+        when(submissionRepository.aggregateStatsByProblemId(any())).thenReturn(new Stats(0L, 0L, 0L));
+        when(judgeService.defaultLimits()).thenReturn(new JudgeLimits(2000L, 131072));
 
         ProblemDetailResponse response = service.getProblemDetail(1L);
 
@@ -83,8 +105,38 @@ class ProblemServiceTest {
     }
 
     @Test
+    void 상세에_통계와_전역_실행_제한을_담는다() {
+        ProblemService service = service();
+        when(problemRepository.findOpenById(anyLong(), eq(NOW))).thenReturn(Optional.of(problem(round())));
+        when(submissionRepository.aggregateStatsByProblemId(any())).thenReturn(new Stats(7L, 1L, 3L));
+        when(judgeService.defaultLimits()).thenReturn(new JudgeLimits(2000L, 131072));
+
+        ProblemDetailResponse response = service.getProblemDetail(1L);
+
+        assertEquals(7L, response.submissionCount());
+        assertEquals(1L, response.acceptedUserCount());
+        assertEquals(3L, response.attemptedUserCount());
+        assertEquals(new BigDecimal("33.3"), response.acceptanceRate());   // 1/3 → 33.3%
+        assertEquals(2000L, response.timeLimitMs());
+        assertEquals(128, response.memoryLimitMb());                       // 131072KB → 128MB (서비스에서 변환)
+    }
+
+    @Test
+    void 시도자가_0명이면_정답률은_null이다() {
+        ProblemService service = service();
+        when(problemRepository.findOpenById(anyLong(), eq(NOW))).thenReturn(Optional.of(problem(round())));
+        when(submissionRepository.aggregateStatsByProblemId(any())).thenReturn(new Stats(0L, 0L, 0L));
+        when(judgeService.defaultLimits()).thenReturn(new JudgeLimits(2000L, 131072));
+
+        ProblemDetailResponse response = service.getProblemDetail(1L);
+
+        assertEquals(0L, response.submissionCount());
+        assertNull(response.acceptanceRate());
+    }
+
+    @Test
     void 공개_전_문제_상세_조회시_404() {
-        ProblemService service = new ProblemService(problemRepository, roundService, clock);
+        ProblemService service = service();
         when(problemRepository.findOpenById(1L, NOW)).thenReturn(Optional.empty());
 
         assertThrows(ProblemNotFoundException.class, () -> service.getProblemDetail(1L));
@@ -92,7 +144,7 @@ class ProblemServiceTest {
 
     @Test
     void popularSortFallsBackToLatest() {
-        ProblemService service = new ProblemService(problemRepository, roundService, clock);
+        ProblemService service = service();
         Problem problem = problem(round());
         when(problemRepository.searchOpenOrderByLatest(eq(NOW), isNull(), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(problem)));
@@ -106,7 +158,7 @@ class ProblemServiceTest {
 
     @Test
     void difficultySortRoutesToDifficultyQuery() {
-        ProblemService service = new ProblemService(problemRepository, roundService, clock);
+        ProblemService service = service();
         Problem problem = problem(round());
         Page<Problem> page = new PageImpl<>(List.of(problem));
         when(problemRepository.searchOpenOrderByDifficulty(

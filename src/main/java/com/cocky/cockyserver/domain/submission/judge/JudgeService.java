@@ -16,4 +16,10 @@ public interface JudgeService {
      * {@link UnsupportedOperationException}을 던진다.
      */
     RunResult run(RunRequest request);
+
+    /**
+     * 이 엔진이 채점·실행에 적용하는 기본 시간·메모리 제한. problem별 제한 컬럼이 없어 전 문제 공통값이다.
+     * 문제 상세 응답처럼 제한값을 사용자에게 보여줄 때 쓴다.
+     */
+    JudgeLimits defaultLimits();
 }

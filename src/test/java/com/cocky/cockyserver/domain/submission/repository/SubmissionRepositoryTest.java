@@ -275,4 +275,55 @@ class SubmissionRepositoryTest {
         assertThat(submissionRepository.findDetailByIdAndUserId(mine.getId(), other.getId())).isEmpty();
         assertThat(submissionRepository.findDetailByIdAndUserId(999_999L, me.getId())).isEmpty();
     }
+
+    // ── 문제 상세 통계 (aggregateStatsByProblemId) ─────────────────────────────────────
+
+    @Test
+    void 문제_통계는_제출이_0건이면_전부_0이다() {
+        Problem problem = persistProblem(Language.JAVA, Difficulty.EASY);
+
+        SubmissionRepository.ProblemSubmissionStats stats =
+                submissionRepository.aggregateStatsByProblemId(problem.getId());
+
+        assertThat(stats.getSubmissionCount()).isZero();
+        assertThat(stats.getAcceptedUserCount()).isZero();
+        assertThat(stats.getAttemptedUserCount()).isZero();
+    }
+
+    @Test
+    void 문제_통계는_PENDING을_제출수와_시도자에서_제외한다() {
+        User graded = persistUser();
+        User pendingOnly = persistUser(1002L, "pending@gsm.hs.kr");
+        Problem problem = persistProblem(Language.JAVA, Difficulty.EASY);
+        persistSubmission(graded, problem, Language.JAVA, Verdict.WA, PERIOD_START.plusHours(1));
+        persistSubmission(graded, problem, Language.JAVA, Verdict.PENDING, PERIOD_START.plusHours(2));
+        persistSubmission(pendingOnly, problem, Language.JAVA, Verdict.PENDING, PERIOD_START.plusHours(3));
+
+        SubmissionRepository.ProblemSubmissionStats stats =
+                submissionRepository.aggregateStatsByProblemId(problem.getId());
+
+        assertThat(stats.getSubmissionCount()).isEqualTo(1);
+        assertThat(stats.getAttemptedUserCount()).isEqualTo(1);   // PENDING만 있는 유저는 시도자가 아니다
+        assertThat(stats.getAcceptedUserCount()).isZero();
+    }
+
+    @Test
+    void 문제_통계는_같은_유저가_여러_번_정답이어도_1명으로_센다() {
+        User solver = persistUser();
+        User failer = persistUser(1002L, "failer@gsm.hs.kr");
+        Problem problem = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem otherProblem = persistProblem(Language.JAVA, Difficulty.EASY);
+        persistSubmission(solver, problem, Language.JAVA, Verdict.WA, PERIOD_START.plusHours(1));
+        persistSubmission(solver, problem, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(2));
+        persistSubmission(solver, problem, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(3));
+        persistSubmission(failer, problem, Language.JAVA, Verdict.TLE, PERIOD_START.plusHours(4));
+        persistSubmission(failer, otherProblem, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(5));   // 다른 문제
+
+        SubmissionRepository.ProblemSubmissionStats stats =
+                submissionRepository.aggregateStatsByProblemId(problem.getId());
+
+        assertThat(stats.getSubmissionCount()).isEqualTo(4);
+        assertThat(stats.getAcceptedUserCount()).isEqualTo(1);
+        assertThat(stats.getAttemptedUserCount()).isEqualTo(2);
+    }
 }
