@@ -7,6 +7,8 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: cocky
       MYSQL_DATABASE: cocky
+      # NOW()/CURRENT_TIMESTAMP 등 DB 함수도 앱(KST)과 같은 시간대로 맞춘다.
+      TZ: Asia/Seoul
     volumes:
       - cocky-mysql-data:/var/lib/mysql
 

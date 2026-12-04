@@ -24,6 +24,11 @@ RUN ./gradlew bootJar --no-daemon -x test
 FROM eclipse-temurin:21-jdk
 WORKDIR /app
 
+# 서버 시간대를 KST로 고정한다. 엔티티 일부가 Clock 대신 LocalDateTime.now()(JVM 기본 시간대)로
+# 시각을 찍어서(예: Submission.submittedAt), 컨테이너 기본값(UTC)이면 KST 기준 비교와 9시간 어긋난다.
+# TZ는 OS(로그 타임스탬프 등), -Duser.timezone(ENTRYPOINT)은 JVM 기본 시간대를 맞춘다.
+ENV TZ=Asia/Seoul
+
 # C/Python 답안코드 채점용 컴파일러·인터프리터 설치.
 # LocalProcessExecutor는 논윈도우 환경에서 "python3"을 직접 호출하므로(pythonCmd())
 # python 심볼릭 링크는 만들지 않는다 — 실제로 쓰이지 않는 별칭을 유지할 이유가 없다.
@@ -45,4 +50,4 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s \
     CMD wget -qO- http://localhost:8080/api/v1/health || exit 1
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java", "-Duser.timezone=Asia/Seoul", "-jar", "app.jar"]
