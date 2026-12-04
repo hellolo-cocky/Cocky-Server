@@ -107,6 +107,25 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     List<UserScoreAggregate> aggregateLatestScoreByUserForPeriod(
             @Param("start") LocalDate start, @Param("end") LocalDate end);
 
+    /**
+     * 문제 상세 통계. 제출 수·정답 유저 수·시도 유저 수를 집계 한 번으로 뽑는다. PENDING(채점 미완료)은
+     * 제출 수·시도자 어느 쪽에도 넣지 않는다. 정답 유저는 같은 유저가 여러 번 AC여도 1명(distinct).
+     * 제출이 0건이어도 집계 함수라 결과 행은 항상 1개(전부 0)다.
+     */
+    @Query("select count(s) as submissionCount, "
+            + "count(distinct case when s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
+            + "then s.user.id end) as acceptedUserCount, "
+            + "count(distinct s.user.id) as attemptedUserCount "
+            + "from Submission s where s.problem.id = :problemId "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING")
+    ProblemSubmissionStats aggregateStatsByProblemId(@Param("problemId") Long problemId);
+
+    interface ProblemSubmissionStats {
+        Long getSubmissionCount();
+        Long getAcceptedUserCount();
+        Long getAttemptedUserCount();
+    }
+
     interface UserScoreAggregate {
         Long getUserId();
         BigDecimal getTotalScore();

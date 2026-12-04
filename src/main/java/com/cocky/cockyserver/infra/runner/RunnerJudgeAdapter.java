@@ -4,6 +4,7 @@ import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import com.cocky.cockyserver.domain.submission.judge.JudgeExecutionException;
 import com.cocky.cockyserver.domain.submission.judge.JudgeRequest;
+import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeResult;
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import com.cocky.cockyserver.domain.submission.judge.RunRequest;
@@ -49,6 +50,11 @@ public class RunnerJudgeAdapter implements JudgeService {
     public RunnerJudgeAdapter(RestClient restClient, JudgeProperties properties) {
         this.restClient = restClient;
         this.properties = properties;
+    }
+
+    @Override
+    public JudgeLimits defaultLimits() {
+        return new JudgeLimits(properties.defaultTimeLimitMs(), properties.defaultMemoryLimitKb());
     }
 
     @Override
