@@ -1,14 +1,17 @@
 package com.cocky.cockyserver.domain.submission.controller;
 
+import com.cocky.cockyserver.domain.submission.dto.BestScoreResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionDetailResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionFeedbackResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionRequest;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionSummaryResponse;
+import com.cocky.cockyserver.domain.submission.dto.WrongNoteResponse;
 import com.cocky.cockyserver.domain.submission.service.SubmissionService;
 import com.cocky.cockyserver.global.security.UserPrincipal;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -50,6 +53,22 @@ public class SubmissionController {
             @PageableDefault(size = 20) Pageable pageable) {
         return ResponseEntity.ok(
                 submissionService.getMySubmissions(principal.userId(), from, to, problemId, pageable));
+    }
+
+    /** 난이도별 최고 점수. 항상 EASY·NORMAL·HARD 3건. */
+    @GetMapping("/me/best-scores")
+    public ResponseEntity<List<BestScoreResponse>> getMyBestScores(
+            @AuthenticationPrincipal UserPrincipal principal) {
+        return ResponseEntity.ok(submissionService.getMyBestScores(principal.userId()));
+    }
+
+    /** 오답 노트(문제당 1건, 최근 오답순 고정). solved를 생략하면 전체. */
+    @GetMapping("/me/wrong-notes")
+    public ResponseEntity<Page<WrongNoteResponse>> getMyWrongNotes(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) Boolean solved,
+            @PageableDefault(size = 20) Pageable pageable) {
+        return ResponseEntity.ok(submissionService.getMyWrongNotes(principal.userId(), solved, pageable));
     }
 
     @GetMapping("/me/{submissionId}")

@@ -1,5 +1,6 @@
 package com.cocky.cockyserver.domain.submission.controller;
 
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -320,5 +321,65 @@ class SubmissionHistoryControllerTest {
     @Test
     void 토큰이_없으면_401이다() throws Exception {
         mockMvc.perform(get("/api/v1/submissions/me")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/submissions/me/best-scores")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/v1/submissions/me/wrong-notes")).andExpect(status().isUnauthorized());
+    }
+
+    // ── 난이도별 최고 점수 / 오답 노트 ─────────────────────────────────────────────
+
+    @Test
+    void 최고점수는_항상_3개_난이도를_순서대로_내려주고_없으면_null이다() throws Exception {
+        persistSubmission(me, Verdict.AC, 1);                      // EASY 10.00
+        persistSubmission(other, persistProblem("최단 경로"), Verdict.AC, 2);   // 타인의 HARD
+
+        mockMvc.perform(get("/api/v1/submissions/me/best-scores").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].difficulty").value("EASY"))
+                .andExpect(jsonPath("$[0].bestScore").value(10.0))
+                .andExpect(jsonPath("$[0].maxScore").value(60.0))
+                .andExpect(jsonPath("$[0].solvedCount").value(1))
+                .andExpect(jsonPath("$[1].difficulty").value("NORMAL"))
+                .andExpect(jsonPath("$[1].bestScore").value(nullValue()))
+                .andExpect(jsonPath("$[1].maxScore").value(80.0))
+                .andExpect(jsonPath("$[1].solvedCount").value(0))
+                .andExpect(jsonPath("$[2].difficulty").value("HARD"))
+                .andExpect(jsonPath("$[2].bestScore").value(nullValue()))
+                .andExpect(jsonPath("$[2].maxScore").value(100.0))
+                .andExpect(jsonPath("$[2].solvedCount").value(0));
+    }
+
+    @Test
+    void 오답노트는_Page_형태로_내려주고_solved로_거른다() throws Exception {
+        Submission wrong = persistSubmission(me, Verdict.WA, 1);
+
+        mockMvc.perform(get("/api/v1/submissions/me/wrong-notes").header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.size").value(20))
+                .andExpect(jsonPath("$.content[0].problemId").value(problem.getId()))
+                .andExpect(jsonPath("$.content[0].problemTitle").value("두 수의 합"))
+                .andExpect(jsonPath("$.content[0].difficulty").value("EASY"))
+                .andExpect(jsonPath("$.content[0].lastVerdict").value("WA"))
+                .andExpect(jsonPath("$.content[0].lastSubmissionId").value(wrong.getId()))
+                .andExpect(jsonPath("$.content[0].lastSubmittedAt").value("2026-07-06T01:00:00"))
+                .andExpect(jsonPath("$.content[0].solved").value(false));
+
+        mockMvc.perform(get("/api/v1/submissions/me/wrong-notes")
+                        .param("solved", "true")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void 오답노트는_size를_100으로_제한하고_sort를_무시한다() throws Exception {
+        persistSubmission(me, Verdict.WA, 1);
+
+        mockMvc.perform(get("/api/v1/submissions/me/wrong-notes")
+                        .param("size", "500").param("sort", "nope,asc")
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.size").value(100));
     }
 }
