@@ -11,11 +11,13 @@ import com.cocky.cockyserver.domain.problem.exception.ProblemNotFoundException;
 import com.cocky.cockyserver.domain.problem.repository.ProblemRepository;
 import com.cocky.cockyserver.domain.problem.repository.TestCaseRepository;
 import com.cocky.cockyserver.domain.round.entity.Round;
+import com.cocky.cockyserver.domain.submission.dto.BestScoreResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionDetailResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionFeedbackResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionRequest;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionSummaryResponse;
+import com.cocky.cockyserver.domain.submission.dto.WrongNoteResponse;
 import com.cocky.cockyserver.domain.submission.entity.Submission;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import com.cocky.cockyserver.domain.submission.exception.InvalidSubmissionPeriodException;
@@ -29,14 +31,19 @@ import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import com.cocky.cockyserver.global.validation.InputSizeGuard;
 import com.cocky.cockyserver.domain.submission.judge.TestCaseIO;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository;
+import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.DifficultyBestScore;
 import com.cocky.cockyserver.domain.user.entity.User;
 import com.cocky.cockyserver.domain.user.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -220,11 +227,36 @@ public class SubmissionService {
             throw new InvalidSubmissionPeriodException(
                     "조회 기간의 from은 to보다 앞서야 합니다. from=%s, to=%s".formatted(from, to));
         }
-        Pageable unsorted = PageRequest.of(pageable.getPageNumber(),
-                Math.min(pageable.getPageSize(), MAX_HISTORY_PAGE_SIZE));
         return submissionRepository.findHistoryByUserId(userId, toServerTime(from), toServerTime(to), problemId,
-                        unsorted)
+                        toUnsortedCapped(pageable))
                 .map(SubmissionSummaryResponse::from);
+    }
+
+    /** 집계 쿼리에 없는 난이도(채점 완료 제출 0건)는 null/0으로 채워 항상 EASY·NORMAL·HARD 순으로 내려준다. */
+    public List<BestScoreResponse> getMyBestScores(Long userId) {
+        Map<Difficulty, DifficultyBestScore> rows = submissionRepository.aggregateBestScoresByUserId(userId).stream()
+                .collect(Collectors.toMap(DifficultyBestScore::getDifficulty, Function.identity()));
+        return Arrays.stream(Difficulty.values())
+                .map(difficulty -> {
+                    DifficultyBestScore row = rows.get(difficulty);
+                    return new BestScoreResponse(difficulty,
+                            row == null ? null : row.getBestScore(),
+                            difficulty.maxScore(),
+                            row == null ? 0 : row.getSolvedCount());
+                })
+                .toList();
+    }
+
+    /** 정렬(최근 오답순)은 쿼리에 고정. solved가 null이면 전체를 내려준다. */
+    public Page<WrongNoteResponse> getMyWrongNotes(Long userId, Boolean solved, Pageable pageable) {
+        return submissionRepository.findWrongNotesByUserId(userId, solved, toUnsortedCapped(pageable))
+                .map(WrongNoteResponse::from);
+    }
+
+    /** 클라이언트의 sort는 버리고 size를 {@link #MAX_HISTORY_PAGE_SIZE}로 제한한다. */
+    private Pageable toUnsortedCapped(Pageable pageable) {
+        return PageRequest.of(pageable.getPageNumber(),
+                Math.min(pageable.getPageSize(), MAX_HISTORY_PAGE_SIZE));
     }
 
     /**

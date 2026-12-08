@@ -74,6 +74,71 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     }
 
     /**
+     * 난이도별 내 최고 점수와 해결 문제 수를 group by 한 번으로 집계한다. PENDING(채점 미완료)은 제외하므로
+     * 채점 완료 제출이 없는 난이도는 행 자체가 없다 — 빈 난이도 채우기는 서비스 책임.
+     * bestScore는 재제출 여부와 무관하게 전체 제출의 max, solvedCount는 랭킹과 같은 기준(is_latest AND AC)이다.
+     */
+    @Query("select p.difficulty as difficulty, max(s.score) as bestScore, "
+            + "count(distinct case when s.latest = true "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
+            + "then p.id end) as solvedCount "
+            + "from Submission s join s.problem p where s.user.id = :userId "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
+            + "group by p.difficulty")
+    List<DifficultyBestScore> aggregateBestScoresByUserId(@Param("userId") Long userId);
+
+    interface DifficultyBestScore {
+        Difficulty getDifficulty();
+        BigDecimal getBestScore();
+        Long getSolvedCount();
+    }
+
+    /**
+     * 오답 노트. 오답(WA/TLE/RE/CE) 이력이 있는 문제당 1행이며, 그 행은 "가장 최근 오답 제출"이다
+     * (같은 user·problem에 id가 더 큰 오답이 없는 행).
+     * MySQL 8.0 EXPLAIN 기준으로 not exists 서브쿼리는 V16 (problem_id, user_id, verdict) + PK(id)로 커버링되고,
+     * 바깥 조회는 V14 (user_id, submitted_at)를 탄다(목록은 역순 스캔이라 별도 정렬이 없다).
+     * solved는 마지막 제출(is_latest)이 AC인지다. join이 아니라 exists라서 is_latest가 중복돼도 행이 늘지 않는다.
+     * solved 파라미터가 null이면 전체. 정렬은 쿼리에 고정하고 호출부는 정렬 없는 Pageable만 넘긴다.
+     */
+    @Query(value = "select p.id as problemId, p.title as problemTitle, p.difficulty as difficulty, "
+            + "s.verdict as lastVerdict, s.id as lastSubmissionId, s.submittedAt as lastSubmittedAt, "
+            + "case when exists (" + LATEST_IS_AC + ") then true else false end as solved "
+            + "from Submission s join s.problem p where " + LAST_WRONG_CONDITION
+            + "order by s.submittedAt desc, s.id desc",
+            countQuery = "select count(s) from Submission s where " + LAST_WRONG_CONDITION)
+    Page<WrongNoteRow> findWrongNotesByUserId(@Param("userId") Long userId,
+                                              @Param("solved") Boolean solved,
+                                              Pageable pageable);
+
+    /** 바깥 쿼리의 s와 같은 문제에서 마지막 제출이 AC인지 보는 서브쿼리. */
+    String LATEST_IS_AC = "select 1 from Submission l where l.user.id = :userId and l.problem = s.problem "
+            + "and l.latest = true and l.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC";
+
+    String WRONG_VERDICTS = "(com.cocky.cockyserver.domain.submission.entity.Verdict.WA, "
+            + "com.cocky.cockyserver.domain.submission.entity.Verdict.TLE, "
+            + "com.cocky.cockyserver.domain.submission.entity.Verdict.RE, "
+            + "com.cocky.cockyserver.domain.submission.entity.Verdict.CE)";
+
+    /** 목록과 countQuery가 같은 조건을 쓰도록 묶어 둔 where 절. */
+    String LAST_WRONG_CONDITION = "s.user.id = :userId and s.verdict in " + WRONG_VERDICTS + " "
+            + "and not exists (select 1 from Submission newer where newer.user.id = :userId "
+            + "and newer.problem = s.problem and newer.id > s.id and newer.verdict in " + WRONG_VERDICTS + ") "
+            + "and (:solved is null "
+            + "or (:solved = true and exists (" + LATEST_IS_AC + ")) "
+            + "or (:solved = false and not exists (" + LATEST_IS_AC + "))) ";
+
+    interface WrongNoteRow {
+        Long getProblemId();
+        String getProblemTitle();
+        Difficulty getDifficulty();
+        Verdict getLastVerdict();
+        Long getLastSubmissionId();
+        LocalDateTime getLastSubmittedAt();
+        Boolean getSolved();
+    }
+
+    /**
      * 같은 (user, problem)의 기존 is_latest=true 제출을 전부 false로 뒤집는다. 조회 후
      * forEach로 하나씩 바꾸는 대신 벌크 UPDATE 한 방으로 처리해 읽기-쓰기 갭의 경쟁상태를
      * 줄인다. 완전한 방어(동시 제출 직렬화)는 DB unique index로 별도 처리할 예정(백로그).

@@ -326,4 +326,152 @@ class SubmissionRepositoryTest {
         assertThat(stats.getAcceptedUserCount()).isEqualTo(1);
         assertThat(stats.getAttemptedUserCount()).isEqualTo(2);
     }
+
+    // ── 난이도별 최고 점수 / 오답 노트 ─────────────────────────────────────────────
+
+    /** 실제 서비스(SubmissionService.persist)처럼 이전 제출의 is_latest를 내린 뒤 저장한다. */
+    private Submission resubmit(User user, Problem problem, Verdict verdict, String score, int hoursAfterStart) {
+        submissionRepository.markPreviousNotLatest(user.getId(), problem.getId());
+        Submission submission = new Submission(user, problem, problem.getLanguage(), "print(1)", false);
+        submission.updateResult(verdict, new BigDecimal(score));
+        ReflectionTestUtils.setField(submission, "submittedAt", PERIOD_START.plusHours(hoursAfterStart));
+        entityManager.persist(submission);
+        return submission;
+    }
+
+    private Page<SubmissionRepository.WrongNoteRow> wrongNotes(User user, Boolean solved) {
+        return submissionRepository.findWrongNotesByUserId(user.getId(), solved, PageRequest.of(0, 20));
+    }
+
+    @Test
+    void 최고점수는_PENDING을_제외하고_제출없는_난이도는_행이_없다() {
+        User me = persistUser();
+        User other = persistUser(1002L, "other@gsm.hs.kr");
+        Problem easy1 = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem easy2 = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem normal = persistProblem(Language.JAVA, Difficulty.NORMAL);
+        resubmit(me, easy1, Verdict.AC, "45.50", 1);
+        resubmit(me, easy2, Verdict.AC, "52.00", 2);
+        resubmit(me, easy2, Verdict.PENDING, "99.00", 3);
+        resubmit(me, normal, Verdict.PENDING, "0.00", 4);   // PENDING뿐인 난이도
+        resubmit(other, easy1, Verdict.AC, "60.00", 5);     // 타인
+
+        var rows = submissionRepository.aggregateBestScoresByUserId(me.getId());
+
+        assertThat(rows)
+                .extracting(SubmissionRepository.DifficultyBestScore::getDifficulty,
+                        SubmissionRepository.DifficultyBestScore::getBestScore,
+                        SubmissionRepository.DifficultyBestScore::getSolvedCount)
+                // easy2는 마지막 제출이 PENDING이라 해결 수에서 빠진다(랭킹과 같은 is_latest 기준).
+                .containsExactly(Tuple.tuple(Difficulty.EASY, new BigDecimal("52.00"), 1L));
+    }
+
+    @Test
+    void 정답후_오답을_재제출하면_최고점수는_남고_해결수에서는_빠진다() {
+        User me = persistUser();
+        Problem hard = persistProblem(Language.JAVA, Difficulty.HARD);
+        resubmit(me, hard, Verdict.AC, "88.00", 1);
+        resubmit(me, hard, Verdict.WA, "0.00", 2);
+
+        var rows = submissionRepository.aggregateBestScoresByUserId(me.getId());
+
+        assertThat(rows).singleElement().satisfies(row -> {
+            assertThat(row.getBestScore()).isEqualByComparingTo("88.00");
+            assertThat(row.getSolvedCount()).isZero();
+        });
+    }
+
+    @Test
+    void 오답노트는_문제당_1행이고_최근_오답이_last로_잡힌다() {
+        User me = persistUser();
+        Problem problem = persistProblem(Language.JAVA, Difficulty.NORMAL, "두 수의 합");
+        resubmit(me, problem, Verdict.WA, "0.00", 1);
+        Submission lastWrong = resubmit(me, problem, Verdict.TLE, "0.00", 2);
+        resubmit(me, problem, Verdict.PENDING, "0.00", 3);   // 오답이 아니다
+
+        var page = wrongNotes(me, null);
+
+        assertThat(page.getTotalElements()).isEqualTo(1);
+        assertThat(page.getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getProblemId()).isEqualTo(problem.getId());
+            assertThat(row.getProblemTitle()).isEqualTo("두 수의 합");
+            assertThat(row.getDifficulty()).isEqualTo(Difficulty.NORMAL);
+            assertThat(row.getLastVerdict()).isEqualTo(Verdict.TLE);
+            assertThat(row.getLastSubmissionId()).isEqualTo(lastWrong.getId());
+            assertThat(row.getLastSubmittedAt()).isEqualTo(PERIOD_START.plusHours(2));
+            assertThat(row.getSolved()).isFalse();
+        });
+    }
+
+    @Test
+    void 오답노트_solved는_마지막_제출이_AC인지이고_필터로_거를_수_있다() {
+        User me = persistUser();
+        Problem recovered = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem regressed = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem neverWrong = persistProblem(Language.JAVA, Difficulty.EASY);
+        resubmit(me, recovered, Verdict.WA, "0.00", 1);
+        resubmit(me, recovered, Verdict.AC, "30.00", 2);     // 오답 → AC
+        resubmit(me, regressed, Verdict.AC, "30.00", 3);
+        resubmit(me, regressed, Verdict.RE, "0.00", 4);      // AC → 오답
+        resubmit(me, neverWrong, Verdict.AC, "30.00", 5);    // 오답 이력 없음
+
+        assertThat(wrongNotes(me, null).getContent())
+                .extracting(SubmissionRepository.WrongNoteRow::getProblemId,
+                        SubmissionRepository.WrongNoteRow::getLastVerdict,
+                        SubmissionRepository.WrongNoteRow::getSolved)
+                .containsExactly(
+                        Tuple.tuple(regressed.getId(), Verdict.RE, false),
+                        Tuple.tuple(recovered.getId(), Verdict.WA, true));
+
+        var unsolved = wrongNotes(me, false);
+        assertThat(unsolved.getTotalElements()).isEqualTo(1);
+        assertThat(unsolved.getContent())
+                .extracting(SubmissionRepository.WrongNoteRow::getProblemId)
+                .containsExactly(regressed.getId());
+
+        var solved = wrongNotes(me, true);
+        assertThat(solved.getTotalElements()).isEqualTo(1);
+        assertThat(solved.getContent())
+                .extracting(SubmissionRepository.WrongNoteRow::getProblemId)
+                .containsExactly(recovered.getId());
+    }
+
+    @Test
+    void 오답노트는_타인_제출을_섞지_않는다() {
+        User me = persistUser();
+        User other = persistUser(1002L, "other@gsm.hs.kr");
+        Problem shared = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem othersOnly = persistProblem(Language.JAVA, Difficulty.EASY);
+        Submission mine = resubmit(me, shared, Verdict.WA, "0.00", 1);
+        resubmit(other, shared, Verdict.CE, "0.00", 2);      // 타인의 더 최근 오답
+        resubmit(other, shared, Verdict.AC, "30.00", 3);     // 타인의 정답
+        resubmit(other, othersOnly, Verdict.WA, "0.00", 4);
+
+        assertThat(wrongNotes(me, null).getContent()).singleElement().satisfies(row -> {
+            assertThat(row.getLastSubmissionId()).isEqualTo(mine.getId());
+            assertThat(row.getSolved()).isFalse();
+        });
+    }
+
+    @Test
+    void 오답노트는_최근_오답순_동시각이면_id_역순이고_쿼리는_두_번뿐이다() {
+        User me = persistUser();
+        Problem first = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem second = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem latest = persistProblem(Language.JAVA, Difficulty.EASY);
+        resubmit(me, latest, Verdict.WA, "0.00", 3);
+        resubmit(me, first, Verdict.WA, "0.00", 2);
+        resubmit(me, second, Verdict.WA, "0.00", 2);   // first와 동시각, id가 더 큼
+        entityManager.flush();
+        entityManager.clear();
+        statistics().clear();
+
+        var page = submissionRepository.findWrongNotesByUserId(me.getId(), null, PageRequest.of(0, 2));
+
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getContent())
+                .extracting(SubmissionRepository.WrongNoteRow::getProblemId)
+                .containsExactly(latest.getId(), second.getId());
+        assertThat(statistics().getPrepareStatementCount()).isEqualTo(2);
+    }
 }
