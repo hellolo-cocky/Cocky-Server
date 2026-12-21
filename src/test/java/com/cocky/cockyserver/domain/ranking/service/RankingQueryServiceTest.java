@@ -37,11 +37,24 @@ import org.springframework.context.annotation.Import;
  * 실제 쿼리(JPQL 집계·프로젝션)를 H2로 돌리기 위해 서비스는 mock 없이 리포지토리와 함께 올린다.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
-@Import({JpaAuditingConfig.class, RankingQueryService.class})
+@Import({JpaAuditingConfig.class, RankingQueryServiceTest.SundayClockConfig.class, RankingQueryService.class})
 class RankingQueryServiceTest {
 
     private static final LocalDate DAY1 = LocalDate.of(2026, 7, 6);   // 월
     private static final LocalDate DAY2 = LocalDate.of(2026, 7, 7);
+
+    /**
+     * 일요일 정오(KST)로 고정 — 열린 회차도, 진행 중인 주간도 없어 TWO_DAY/WEEKLY가 스냅샷 경로를 탄다.
+     * (진행 중인 기간의 실시간 집계는 RankingLiveQueryServiceTest가 검증한다.)
+     */
+    @org.springframework.boot.test.context.TestConfiguration
+    static class SundayClockConfig {
+        @org.springframework.context.annotation.Bean
+        java.time.Clock clock() {
+            return java.time.Clock.fixed(java.time.Instant.parse("2026-12-20T03:00:00Z"),
+                    java.time.ZoneId.of("Asia/Seoul"));
+        }
+    }
 
     @Autowired
     private RankingQueryService rankingQueryService;
@@ -231,8 +244,9 @@ class RankingQueryServiceTest {
 
         rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
 
-        // 최신 라운드 id, 현재 스냅샷(join fetch user), 직전 라운드 id, 직전 순위 Map, solvedCount group by = 5
-        assertThat(statistics.getPrepareStatementCount()).isEqualTo(5);
+        // 진행 중 회차 조회(없음 → 스냅샷 경로), 최신 라운드 id, 현재 스냅샷(join fetch user), 직전 라운드 id,
+        // 직전 순위 Map, solvedCount group by = 6
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(6);
     }
 
     @Test
