@@ -79,7 +79,7 @@ public class InstantFeedbackService implements InstantFeedbackProvider {
                 items.add(new FeedbackItem(
                         FeedbackCategory.fromLabel(item.path("category").asText("")),
                         score,
-                        item.path("comment").asText("")));
+                        stripCode(item.path("comment").asText(""))));
             }
             if (items.size() != REQUIRED_ITEM_COUNT) {
                 throw new IllegalStateException(
@@ -88,10 +88,21 @@ public class InstantFeedbackService implements InstantFeedbackProvider {
             if (items.stream().map(FeedbackItem::category).distinct().count() != REQUIRED_ITEM_COUNT) {
                 throw new IllegalStateException("피드백 category 중복: " + items);
             }
-            return new InstantFeedback(items, root.path("personality").asText(""));
+            return new InstantFeedback(items, stripCode(root.path("personality").asText("")));
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("즉시 피드백 JSON 파싱 실패: " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * 프롬프트로 코드 노출을 막아도 모델이 어기면 그대로 학생에게 정답이 나가므로, 서버에서도 코드 블록(```...```)을
+     * 제거한다. 닫히지 않은 블록은 끝까지 제거한다(코드가 잘려 나가도 새지 않게). 힌트만 남는다.
+     */
+    static String stripCode(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replaceAll("(?s)```.*?(```|$)", "").strip();
     }
 
     private BigDecimal parseScore(JsonNode node) {
