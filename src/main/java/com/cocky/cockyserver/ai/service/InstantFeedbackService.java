@@ -1,6 +1,7 @@
 package com.cocky.cockyserver.ai.service;
 
 import com.cocky.cockyserver.ai.client.OpenAiClient;
+import com.cocky.cockyserver.ai.client.OpenAiException;
 import com.cocky.cockyserver.ai.config.AiProperties;
 import com.cocky.cockyserver.ai.dto.FeedbackCategory;
 import com.cocky.cockyserver.ai.dto.FeedbackItem;
@@ -41,7 +42,7 @@ public class InstantFeedbackService implements InstantFeedbackProvider {
 
     /**
      * 계약: 총 시도({@code ai.instant-feedback.max-attempts} — 문제 생성 경로와 별개 설정,
-     * 기본 1회) 소진 시 {@link InstantFeedbackFailedException}만 port 밖으로 나간다.
+     * 기본 2회) 소진 시 {@link InstantFeedbackFailedException}만 port 밖으로 나간다.
      * OpenAiException 등 내부 예외는 여기서 흡수한다.
      *
      * <p>제출 API가 동기로 기다리는 경로라 타임아웃(기본 10s)·시도 횟수 둘 다 문제 생성보다
@@ -53,18 +54,27 @@ public class InstantFeedbackService implements InstantFeedbackProvider {
         int maxAttempts = props.instantFeedback().maxAttempts();
         RuntimeException last = null;
         // maxAttempts는 재시도 횟수가 아니라 총 시도 횟수다 (1이면 단발 호출)
+        int attempted = 0;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            attempted = attempt;
             try {
                 return evaluateOnce(submission);
             } catch (RuntimeException e) {
                 last = e;
-                log.warn("즉시 피드백 시도 {} 실패: {}", attempt, e.getMessage());
+                log.warn("즉시 피드백 시도 {}/{} 실패: {}", attempt, maxAttempts, e.getMessage());
+                // 키 오류·크레딧 소진처럼 다시 불러도 같은 결과인 오류는 남은 시도를 건너뛴다
+                // (동기 경로라 헛된 대기만 늘어난다).
+                if (e instanceof OpenAiException oe && !oe.isRetryable()) {
+                    break;
+                }
             }
         }
-        log.error("즉시 피드백 총 {}회 시도 모두 실패: {}", maxAttempts,
+        Throwable root = last == null ? null : OpenAiClient.rootCause(last);
+        log.error("즉시 피드백 총 {}회 시도 모두 실패(maxAttempts={}, rootCause={}): {}", attempted, maxAttempts,
+                root == null ? "알 수 없음" : root.getClass().getName() + ": " + root.getMessage(),
                 last == null ? "알 수 없음" : last.getMessage());
         throw new InstantFeedbackFailedException(
-                "즉시 피드백 생성 실패(총 " + maxAttempts + "회 시도 소진)", last);
+                "즉시 피드백 생성 실패(총 " + attempted + "회 시도)", last);
     }
 
     private InstantFeedback evaluateOnce(Submission submission) {

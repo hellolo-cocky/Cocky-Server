@@ -25,7 +25,7 @@ class AiPropertiesTest {
     @Test
     void instantFeedbackDefaultsAreShorterThanGeneration() {
         assertEquals(10_000L, props.instantFeedback().timeoutMs());
-        assertEquals(1, props.instantFeedback().maxAttempts());
+        assertEquals(2, props.instantFeedback().maxAttempts());
     }
 
     @Test

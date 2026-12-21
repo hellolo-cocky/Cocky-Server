@@ -29,7 +29,7 @@ public record AiProperties(
     private static final String DEFAULT_NANO_MODEL = "gpt-5.4-nano";
     /** 즉시 피드백은 제출 API 동기 경로에서 사용자가 기다린다 — 문제 생성(60s/3회)보다 짧게. */
     private static final long DEFAULT_INSTANT_FEEDBACK_TIMEOUT_MS = 10_000;
-    private static final int DEFAULT_INSTANT_FEEDBACK_MAX_ATTEMPTS = 1;
+    private static final int DEFAULT_INSTANT_FEEDBACK_MAX_ATTEMPTS = 2;
 
     /**
      * ai.* 설정이 아예 없는 환경(예: 테스트 전용 application.yml이 main 설정을

@@ -84,6 +84,27 @@ class InstantFeedbackServiceTest {
     }
 
     @Test
+    void 기본_설정은_retryable_실패시_한번_더_시도해_성공한다() {
+        ScriptedOpenAiClient client = new ScriptedOpenAiClient(props,
+                new OpenAiException("Error while extracting response", null, true),
+                VALID_JSON);
+        InstantFeedback fb = new InstantFeedbackService(client, props).evaluate(submission());
+        assertEquals(3, fb.items().size());
+        assertEquals(2, client.calls());
+    }
+
+    @Test
+    void retryable_false면_남은_시도를_건너뛴다() {
+        AiProperties retryProps = new AiProperties(null, null, null, null, null,
+                new AiProperties.InstantFeedback(10_000, 3));
+        ScriptedOpenAiClient client = new ScriptedOpenAiClient(retryProps,
+                new OpenAiException("401", null, false), VALID_JSON);
+        assertThrows(InstantFeedbackFailedException.class,
+                () -> new InstantFeedbackService(client, retryProps).evaluate(submission()));
+        assertEquals(1, client.calls());
+    }
+
+    @Test
     void exhaustedRetriesThrowContractExceptionNotOpenAiException() {
         ScriptedOpenAiClient client = new ScriptedOpenAiClient(props,
                 new OpenAiException("500"));
