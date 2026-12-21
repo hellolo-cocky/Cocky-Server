@@ -82,15 +82,14 @@ class ProblemGeneratorStatementFormatTest {
     }
 
     @Test
-    void 예제가_2개면_서버가_예제_입력_출력_1_2를_코드_블록_없이_붙인다() {
+    void 예제가_2개여도_지문에는_예제_1번만_붙고_둘다_테스트로_보관된다() {
         FixedClient client = new FixedClient(props, json(BODY, TWO_EXAMPLES));
 
         GenerationItem item = generateOne(client);
 
         assertTrue(item.success());
         assertEquals(BODY
-                + "\n\n## 예제 입력 1\n1 2\n\n## 예제 출력 1\n3"
-                + "\n\n## 예제 입력 2\n10 20\n\n## 예제 출력 2\n30", item.problem().statement());
+                + "\n\n## 예제 입력 1\n1 2\n\n## 예제 출력 1\n3", item.problem().statement());
         assertEquals(2, item.problem().examples().size());
         assertEquals(1, client.calls);
     }

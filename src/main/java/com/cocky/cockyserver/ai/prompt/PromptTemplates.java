@@ -27,6 +27,7 @@ public final class PromptTemplates {
               "title": string,
               "statement": string,          // 문제 지문(아래 마크다운 형식 필수)
               "examples": [ {"input": string, "output": string} ],  // 1~3개
+              "hiddenInputs": [ string ],   // 숨김 채점용 입력만 정확히 5개(출력은 쓰지 말 것)
               "answerCode": string          // 지정 언어의 정답 소스코드(표준입출력 사용)
             }
             statement는 마크다운이며 아래 제목(##)을 이 이름·이 순서로 모두 포함해야 한다.
@@ -35,8 +36,11 @@ public final class PromptTemplates {
             ## 입력
             ## 출력
             ## 제한 조건
-            statement에는 예제를 쓰지 않는다. "## 예제 입력", "## 예제 출력" 제목과 예제 값, 코드 블록(```)을
+            지문에는 서버가 examples의 첫 번째 예제만 붙인다. statement에는 예제를 쓰지 않는다. "## 예제 입력", "## 예제 출력" 제목과 예제 값, 코드 블록(```)을
             statement에 넣지 말 것 — 예제는 examples 필드에만 쓰면 서버가 지문 끝에 붙인다.
+            hiddenInputs는 학생에게 공개되지 않는 채점용 입력이다. 서버가 answerCode를 실행해 정답을
+            확정하므로 출력은 쓰지 않는다. 최솟값, 경계값, 일반적인 큰 입력을 섞고 examples의 input과
+            겹치지 않게 한다. 각 입력은 지문의 입력 형식과 제한 조건을 반드시 지키고 2000자 이하여야 한다.
             정답 코드는 표준입력을 읽어 표준출력으로 답을 낸다. 예제 input을 그대로
             표준입력에 넣으면 output이 나와야 한다.
             지문은 출력 순서·정렬 기준·동률 처리를 명시해 정답 출력이 유일하게
