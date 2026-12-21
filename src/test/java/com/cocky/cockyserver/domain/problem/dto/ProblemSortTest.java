@@ -18,7 +18,10 @@ class ProblemSortTest {
             "accuracy,asc|ACCURACY_ASC",
             "ACCURACY,DESC|ACCURACY_DESC",
             "Accuracy, Desc|ACCURACY_DESC",
-            "  accuracy , asc  |ACCURACY_ASC"
+            "  accuracy , asc  |ACCURACY_ASC",
+            "createdAt,desc|LATEST",
+            "CREATEDAT,DESC|LATEST",
+            "createdAt, Desc|LATEST"
     })
     void 대소문자와_Spring_표기를_모두_받는다(String input, ProblemSort expected) {
         assertThat(ProblemSort.parse(input)).isEqualTo(expected);
@@ -29,5 +32,6 @@ class ProblemSortTest {
         assertThatThrownBy(() -> ProblemSort.parse("accuracy")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ProblemSort.parse("accuracy,up")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ProblemSort.parse("")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ProblemSort.parse("createdAt,asc")).isInstanceOf(IllegalArgumentException.class);
     }
 }

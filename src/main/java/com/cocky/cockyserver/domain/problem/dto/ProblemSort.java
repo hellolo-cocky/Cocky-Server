@@ -11,10 +11,14 @@ public enum ProblemSort {
 
     /**
      * 대소문자를 무시하고 enum 이름("accuracy_asc")과 Spring 정렬 표기("accuracy,asc")를 모두 받는다.
+     * 프론트가 보내는 "createdAt,desc"(생성일 내림차순)는 LATEST로 받는다("createdAt,asc"는 지원하지 않는다).
      * 알 수 없는 값은 IllegalArgumentException(→ 400 INVALID_REQUEST).
      */
     public static ProblemSort parse(String value) {
         String normalized = value.strip().toUpperCase().replaceAll("\s*,\s*", "_");
+        if (normalized.equals("CREATEDAT_DESC")) {
+            return LATEST;
+        }
         return valueOf(normalized);
     }
 }
