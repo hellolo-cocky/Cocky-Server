@@ -1,6 +1,8 @@
 package com.cocky.cockyserver.domain.ranking.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,5 +35,19 @@ class RankingControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
                 .andExpect(jsonPath("$.message").value("필수 파라미터 'period'가 없습니다."));
+    }
+
+    @Test
+    void 스냅샷이_없으면_200과_빈_rankings_배열을_내려준다() throws Exception {
+        RankingQueryService service = mock(RankingQueryService.class);
+        when(service.getRanking(any(), any())).thenReturn(java.util.List.of());
+        MockMvc emptyMockMvc = MockMvcBuilders.standaloneSetup(new RankingController(service))
+                .setControllerAdvice(new GlobalExceptionHandler())
+                .build();
+
+        emptyMockMvc.perform(get("/api/v1/rankings").param("period", "TWO_DAY").param("scope", "SCHOOL"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rankings").isArray())
+                .andExpect(jsonPath("$.rankings").isEmpty());
     }
 }

@@ -1,6 +1,7 @@
 package com.cocky.cockyserver.domain.problem.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -8,6 +9,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,6 +26,7 @@ import com.cocky.cockyserver.domain.round.entity.Round;
 import com.cocky.cockyserver.domain.round.service.RoundService;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.ProblemSubmissionStats;
+import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.ProblemSubmissionStatsRow;
 import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import com.cocky.cockyserver.domain.topic.entity.Topic;
@@ -41,6 +44,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class ProblemServiceTest {
@@ -72,6 +76,20 @@ class ProblemServiceTest {
     private Round round() {
         return new Round(new Topic("배열", 1),
                 LocalDate.of(2026, 7, 8), LocalDateTime.of(2026, 7, 8, 0, 0), LocalDateTime.of(2026, 7, 9, 0, 0));
+    }
+
+    private record StatsRow(Long getProblemId, Long getSubmissionCount, Long getAcceptedUserCount,
+                            Long getAttemptedUserCount) implements ProblemSubmissionStatsRow {
+    }
+
+    private Problem problemWithId(Round round, long id, String title) {
+        Problem problem = new Problem(round, title, "내용", Language.PYTHON, Difficulty.EASY, false);
+        ReflectionTestUtils.setField(problem, "id", id);
+        return problem;
+    }
+
+    private List<Long> ids(ProblemPageResponse response) {
+        return response.content().stream().map(item -> item.problemId()).toList();
     }
 
     private Problem problem(Round round) {
@@ -170,5 +188,91 @@ class ProblemServiceTest {
         assertEquals(1, response.content().size());
         verify(problemRepository, never())
                 .searchOpenOrderByLatest(any(), any(), any(), any(), any());
+    }
+
+    // ── 정답률 정렬 ──────────────────────────────────────────────────────────────
+
+    /** 최신순 입력: 1(정답률 50.0), 2(제출 0건), 3(100.0), 4(33.3), 5(제출 0건). */
+    private void stubAccuracyFixture() {
+        Round round = round();
+        when(problemRepository.searchOpenAll(eq(NOW), isNull(), isNull(), isNull())).thenReturn(List.of(
+                problemWithId(round, 1, "a"), problemWithId(round, 2, "b"), problemWithId(round, 3, "c"),
+                problemWithId(round, 4, "d"), problemWithId(round, 5, "e")));
+        when(submissionRepository.aggregateStatsByProblemIds(any())).thenReturn(List.of(
+                new StatsRow(1L, 9L, 1L, 2L),     // 1/2 → 50.0
+                new StatsRow(3L, 3L, 3L, 3L),     // 3/3 → 100.0
+                new StatsRow(4L, 5L, 1L, 3L)));   // 1/3 → 33.3
+    }
+
+    @Test
+    void 정답률_오름차순은_제출0건을_맨_뒤로_보낸다() {
+        stubAccuracyFixture();
+
+        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_ASC, 0, 20);
+
+        assertEquals(List.of(4L, 1L, 3L, 2L, 5L), ids(response));   // 33.3, 50.0, 100.0, (0건 최신순)
+    }
+
+    @Test
+    void 정답률_내림차순도_제출0건은_맨_뒤다() {
+        stubAccuracyFixture();
+
+        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 0, 20);
+
+        assertEquals(List.of(3L, 1L, 4L, 2L, 5L), ids(response));   // 100.0, 50.0, 33.3, (0건 최신순)
+    }
+
+    @Test
+    void 정답률_정렬은_페이징을_메모리에서_처리한다() {
+        stubAccuracyFixture();
+
+        ProblemPageResponse page1 = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 1, 2);
+
+        assertEquals(List.of(4L, 2L), ids(page1));
+        assertEquals(1, page1.page());
+        assertEquals(3, page1.totalPages());
+    }
+
+    @Test
+    void 정답률_정렬은_배치_집계_한_번만_쓰고_문제별_조회를_하지_않는다() {
+        stubAccuracyFixture();
+
+        service().getProblems(null, null, null, ProblemSort.ACCURACY_ASC, 0, 20);
+
+        verify(submissionRepository, times(1)).aggregateStatsByProblemIds(any());
+        verify(submissionRepository, never()).aggregateStatsByProblemId(any());
+        verify(problemRepository, never()).searchOpenOrderByLatest(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void 정답률_정렬_결과가_없으면_집계를_부르지_않고_빈_페이지다() {
+        when(problemRepository.searchOpenAll(eq(NOW), isNull(), isNull(), isNull())).thenReturn(List.of());
+
+        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_ASC, 0, 20);
+
+        assertTrue(response.content().isEmpty());
+        verify(submissionRepository, never()).aggregateStatsByProblemIds(any());
+    }
+
+    // ── 회차 문제의 제출 수·정답률 ───────────────────────────────────────────────
+
+    @Test
+    void 회차_문제에_상세와_같은_이름의_제출수와_정답률이_들어간다() {
+        Round round = round();
+        when(roundService.getCurrentActiveRound()).thenReturn(round);
+        when(problemRepository.findByRoundIdOrderByIdAsc(round.getId())).thenReturn(List.of(
+                problemWithId(round, 1, "a"), problemWithId(round, 2, "b"), problemWithId(round, 3, "c")));
+        when(submissionRepository.aggregateStatsByProblemIds(any())).thenReturn(List.of(
+                new StatsRow(1L, 7L, 1L, 3L)));   // 2·3번 문제는 제출 0건이라 행이 없다
+
+        RoundProblemsResponse response = service().getCurrentRoundProblems();
+
+        assertEquals(7L, response.problems().get(0).submissionCount());
+        assertEquals(new BigDecimal("33.3"), response.problems().get(0).acceptanceRate());
+        assertEquals(0L, response.problems().get(1).submissionCount());
+        assertNull(response.problems().get(1).acceptanceRate());
+        assertNull(response.problems().get(2).acceptanceRate());
+        verify(submissionRepository, times(1)).aggregateStatsByProblemIds(any());   // 문제마다 쿼리 금지(N+1)
+        verify(submissionRepository, never()).aggregateStatsByProblemId(any());
     }
 }

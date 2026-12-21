@@ -14,13 +14,20 @@ import com.cocky.cockyserver.domain.problem.repository.ProblemRepository;
 import com.cocky.cockyserver.domain.round.entity.Round;
 import com.cocky.cockyserver.domain.round.service.RoundService;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository;
+import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.ProblemSubmissionStats;
+import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.ProblemSubmissionStatsRow;
 import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import java.time.Clock;
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -32,6 +39,24 @@ public class ProblemService {
 
     private static final int KB_PER_MB = 1024;
 
+    /** 제출이 0건인 문제는 배치 집계에 행이 없으므로 전부 0으로 취급한다. */
+    private static final ProblemSubmissionStats NO_SUBMISSIONS = new ProblemSubmissionStats() {
+        @Override
+        public Long getSubmissionCount() {
+            return 0L;
+        }
+
+        @Override
+        public Long getAcceptedUserCount() {
+            return 0L;
+        }
+
+        @Override
+        public Long getAttemptedUserCount() {
+            return 0L;
+        }
+    };
+
     private final ProblemRepository problemRepository;
     private final SubmissionRepository submissionRepository;
     private final RoundService roundService;
@@ -42,8 +67,10 @@ public class ProblemService {
     @Transactional(readOnly = true)
     public RoundProblemsResponse getCurrentRoundProblems() {
         Round round = roundService.getCurrentActiveRound();
-        List<ProblemSummaryResponse> problems = problemRepository.findByRoundIdOrderByIdAsc(round.getId()).stream()
-                .map(ProblemSummaryResponse::from)
+        List<Problem> roundProblems = problemRepository.findByRoundIdOrderByIdAsc(round.getId());
+        Map<Long, ProblemSubmissionStats> stats = statsByProblemId(roundProblems);
+        List<ProblemSummaryResponse> problems = roundProblems.stream()
+                .map(problem -> ProblemSummaryResponse.of(problem, stats.getOrDefault(problem.getId(), NO_SUBMISSIONS)))
                 .toList();
         return new RoundProblemsResponse(round.getId(), problems);
     }
@@ -61,15 +88,58 @@ public class ProblemService {
                 limits.memoryLimitKb() / KB_PER_MB);
     }
 
-    /** POPULAR는 인기 집계 데이터가 아직 없어 LATEST와 동일하게 최신순으로 폴백한다. */
+    /**
+     * POPULAR는 인기 집계 데이터가 아직 없어 LATEST와 동일하게 최신순으로 폴백한다.
+     * ACCURACY_ASC/DESC는 상세와 같은 정답률(유저 기준, 소수 1자리)로 정렬하고 제출 0건(null)은 맨 뒤로 보낸다.
+     */
     @Transactional(readOnly = true)
     public ProblemPageResponse getProblems(Language language, Difficulty difficulty, String keyword,
                                             ProblemSort sort, int page, int size) {
         LocalDateTime now = LocalDateTime.now(clock);
         Pageable pageable = PageRequest.of(page, size);
+        if (sort == ProblemSort.ACCURACY_ASC || sort == ProblemSort.ACCURACY_DESC) {
+            return ProblemPageResponse.from(
+                    searchOrderByAccuracy(now, language, difficulty, keyword, sort, pageable)
+                            .map(ProblemListItemResponse::from));
+        }
         Page<Problem> problems = sort == ProblemSort.DIFFICULTY
                 ? problemRepository.searchOpenOrderByDifficulty(now, language, difficulty, keyword, pageable)
                 : problemRepository.searchOpenOrderByLatest(now, language, difficulty, keyword, pageable);
         return ProblemPageResponse.from(problems.map(ProblemListItemResponse::from));
+    }
+
+    /** 필터에 맞는 문제 전부 + 배치 집계 1회(N+1 없음) → 메모리 정렬·페이징. 같은 정답률은 최신순을 유지한다(안정 정렬). */
+    private Page<Problem> searchOrderByAccuracy(LocalDateTime now, Language language, Difficulty difficulty,
+                                                String keyword, ProblemSort sort, Pageable pageable) {
+        List<Problem> all = problemRepository.searchOpenAll(now, language, difficulty, keyword);
+        Map<Long, ProblemSubmissionStats> stats = statsByProblemId(all);
+        Map<Long, BigDecimal> rates = new HashMap<>();
+        for (Problem problem : all) {
+            ProblemSubmissionStats s = stats.getOrDefault(problem.getId(), NO_SUBMISSIONS);
+            rates.put(problem.getId(),
+                    ProblemDetailResponse.acceptanceRate(s.getAcceptedUserCount(), s.getAttemptedUserCount()));
+        }
+        Comparator<BigDecimal> rateOrder = sort == ProblemSort.ACCURACY_ASC
+                ? Comparator.naturalOrder() : Comparator.reverseOrder();
+        List<Problem> sorted = all.stream()
+                .sorted(Comparator.comparing(problem -> rates.get(problem.getId()),
+                        Comparator.nullsLast(rateOrder)))
+                .toList();
+        int from = (int) Math.min(pageable.getOffset(), sorted.size());
+        int to = Math.min(from + pageable.getPageSize(), sorted.size());
+        return new PageImpl<>(sorted.subList(from, to), pageable, sorted.size());
+    }
+
+    /** 문제 목록의 통계를 한 번에 집계한다. 제출이 없는 문제는 map에 없다. */
+    private Map<Long, ProblemSubmissionStats> statsByProblemId(List<Problem> problems) {
+        if (problems.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, ProblemSubmissionStats> result = new HashMap<>();
+        for (ProblemSubmissionStatsRow row : submissionRepository.aggregateStatsByProblemIds(
+                problems.stream().map(Problem::getId).toList())) {
+            result.put(row.getProblemId(), row);
+        }
+        return result;
     }
 }
