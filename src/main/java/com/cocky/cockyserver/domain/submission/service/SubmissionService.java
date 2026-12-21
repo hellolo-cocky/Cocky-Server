@@ -194,7 +194,7 @@ public class SubmissionService {
     private BigDecimal applyFeedback(Submission submission, Verdict verdict, InstantFeedback feedback) {
         if (verdict != Verdict.AC) {
             BigDecimal zero = new BigDecimal("0.00");
-            submission.applyFeedback(zero, zero, zero, feedback.personality());
+            submission.applyFeedback(zero, zero, zero, feedback.toStoredComment());
             return zero;
         }
 
@@ -212,7 +212,7 @@ public class SubmissionService {
             throw new IllegalStateException(
                     "AI 피드백 항목이 3개(TIME/READABILITY/ORIGINALITY) 모두 있어야 합니다: " + feedback);
         }
-        submission.applyFeedback(timeScore, readabilityScore, originalityScore, feedback.personality());
+        submission.applyFeedback(timeScore, readabilityScore, originalityScore, feedback.toStoredComment());
         return timeScore.add(readabilityScore).add(originalityScore);
     }
 

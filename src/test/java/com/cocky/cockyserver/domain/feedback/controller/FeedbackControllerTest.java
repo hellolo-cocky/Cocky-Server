@@ -55,7 +55,7 @@ class FeedbackControllerTest {
 
     private PeriodStats stats(Map<Language, Integer> languageCounts, Map<Difficulty, Integer> difficultyCounts,
                                Map<String, Integer> wrongTypeCounts, String nextTopic) {
-        return new PeriodStats(languageCounts, difficultyCounts, wrongTypeCounts, nextTopic);
+        return new PeriodStats(languageCounts, difficultyCounts, wrongTypeCounts, 0, 0, nextTopic);
     }
 
     @Test

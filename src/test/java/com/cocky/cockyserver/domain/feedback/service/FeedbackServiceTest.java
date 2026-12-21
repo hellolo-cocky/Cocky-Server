@@ -422,6 +422,7 @@ class FeedbackServiceTest {
                     languageCount(com.cocky.cockyserver.domain.problem.entity.Language.JAVA, 1);
             when(submissionRepository.aggregateLanguageCountsByUserAndPeriod(any(), any(), any()))
                     .thenReturn(List.of(javaRow));
+            when(submissionRepository.countSubmissionsByUserAndPeriod(any(), any(), any())).thenReturn(1L);
             when(provider.summarize(any(), any())).thenReturn(aiFeedback(period));
 
             service.getPeriodicFeedbackWithStats(1L, period);
@@ -452,6 +453,13 @@ class FeedbackServiceTest {
         void solved(long javaCount) {
             SubmissionRepository.LanguageCount row = mockLanguageCount(javaCount);
             when(submissions.aggregateLanguageCountsByUserAndPeriod(any(), any(), any())).thenReturn(List.of(row));
+            when(submissions.countSubmissionsByUserAndPeriod(any(), any(), any())).thenReturn(javaCount);
+            when(submissions.countSolvedProblemsByUserAndPeriod(any(), any(), any())).thenReturn(javaCount);
+        }
+
+        /** 오답만 있는 학생: 제출은 있으나 AC가 없어 언어·난이도(푼 문제) 집계는 비어 있다. */
+        void onlyWrong(long submissionCount) {
+            when(submissions.countSubmissionsByUserAndPeriod(any(), any(), any())).thenReturn(submissionCount);
         }
 
         private SubmissionRepository.LanguageCount mockLanguageCount(long count) {
@@ -471,6 +479,22 @@ class FeedbackServiceTest {
         assertThat(result.feedback()).isNull();
         assertThat(result.period()).isEqualTo(FeedbackPeriod.WEEKLY);
         verify(f.provider, never()).summarize(any(), any());
+    }
+
+    @Test
+    void 오답만_있는_학생도_AI_총평을_받고_제출_수와_푼_문제_수가_구분되어_전달된다() {
+        Fixture f = new Fixture(this);
+        when(f.provider.summarize(any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
+        f.onlyWrong(3);
+
+        var result = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+
+        assertThat(result.feedback()).isNotNull();
+        assertThat(result.stats().languageCounts()).isEmpty();
+        assertThat(result.stats().difficultyCounts()).isEmpty();
+        assertThat(result.stats().submissionCount()).isEqualTo(3);
+        assertThat(result.stats().solvedCount()).isZero();
+        verify(f.provider).summarize(any(), any());
     }
 
     @Test
@@ -511,7 +535,7 @@ class FeedbackServiceTest {
     @Test
     void 캐시는_크기_제한을_넘으면_오래된_항목부터_버린다() {
         PeriodFeedbackCache cache = new PeriodFeedbackCache(2);
-        var stats = new PeriodStats(Map.of(), Map.of(), Map.of(), null);
+        var stats = new PeriodStats(Map.of(), Map.of(), Map.of(), 0, 0, null);
         var fb = aiFeedback(FeedbackPeriod.ROUND);
         cache.put(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND, stats), fb);
         cache.put(new PeriodFeedbackCache.Key(2L, FeedbackPeriod.ROUND, stats), fb);

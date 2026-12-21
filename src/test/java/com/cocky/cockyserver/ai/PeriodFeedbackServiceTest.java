@@ -30,7 +30,7 @@ class PeriodFeedbackServiceTest {
     private final AiProperties props = new AiProperties(null, null, null, null, null, null);
 
     private PeriodStats stats() {
-        return new PeriodStats(Map.of(), Map.of(), Map.of(), null);
+        return new PeriodStats(Map.of(), Map.of(), Map.of(), 0, 0, null);
     }
 
     /** chatJson 호출 시 스크립트대로 응답하거나 예외를 던진다. 몇 회 호출됐는지도 센다. */
