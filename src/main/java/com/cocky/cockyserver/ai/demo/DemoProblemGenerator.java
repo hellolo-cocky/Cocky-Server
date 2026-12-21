@@ -33,6 +33,27 @@ public class DemoProblemGenerator implements ProblemGenerator {
         String statement = """
                 (데모 문제) 주제: %s / 세부: %s
                 표준입력으로 받은 문자열을 그대로 출력하라.
+
+                ## 입력
+                한 줄의 문자열
+
+                ## 출력
+                입력받은 문자열을 그대로 출력한다.
+
+                ## 제한 조건
+                문자열 길이는 1 이상 100 이하이다.
+
+                ## 예제 입력 1
+                hello
+
+                ## 예제 출력 1
+                hello
+
+                ## 예제 입력 2
+                42
+
+                ## 예제 출력 2
+                42
                 """.formatted(req.weeklyTopic(), req.roundSubtype());
         List<ExampleIo> examples = List.of(
                 new ExampleIo("hello", "hello"),

@@ -5,6 +5,7 @@ import com.cocky.cockyserver.ai.dto.Language;
 import com.cocky.cockyserver.ai.dto.Period;
 import com.cocky.cockyserver.ai.dto.PeriodFeedback;
 import com.cocky.cockyserver.ai.dto.PeriodStats;
+import com.cocky.cockyserver.ai.port.PeriodFeedbackFailedException;
 import com.cocky.cockyserver.ai.port.PeriodFeedbackProvider;
 import com.cocky.cockyserver.domain.feedback.FeedbackPeriod;
 import com.cocky.cockyserver.domain.feedback.dto.PeriodFeedbackResult;
@@ -23,6 +24,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,14 +38,20 @@ import org.springframework.stereotype.Service;
  * {@link com.cocky.cockyserver.ai.port.PeriodFeedbackFailedException}만 나간다(단계 2) —
  * 즉시 피드백의 {@link com.cocky.cockyserver.ai.port.InstantFeedbackFailedException}과 같은
  * 패턴이지만, 재시도 루프는 없다(단발 호출 실패 시 바로 던짐 — periodic은 호출 빈도가 낮아
- * 재시도 도입 여부는 별도 판단이 필요해 보류 중). 이 클래스는 그 예외를 캐치하지 않고 그대로
- * 흘려보내며, {@code GlobalExceptionHandler}가 503(PERIOD_FEEDBACK_FAILED)으로 변환한다.
- * 즉시 피드백 쪽처럼 "실패해도 나머지는 저장" 폴백이 필요해지면 여기서 캐치해 흡수하도록
- * 바꾸면 된다.
+ * 재시도 도입 여부는 별도 판단이 필요해 보류 중). 이 클래스는 그 예외를 캐치해 로그만 남기고
+ * 통계는 그대로, 총평만 null로 응답한다({@link #getPeriodicFeedbackWithStats} 참고).
+ * {@code GlobalExceptionHandler}의 503 매핑은 다른 경로가 던질 때를 위해 남겨 둔다.
  */
 @Service
 @RequiredArgsConstructor
 public class FeedbackService {
+
+    private static final Logger log = LoggerFactory.getLogger(FeedbackService.class);
+
+    /** 사용자 수(약 200명) × 기간 3종 정도면 충분한 상한. 넘으면 가장 오래 안 쓴 항목부터 버린다. */
+    private static final int SUMMARY_CACHE_MAX_ENTRIES = 1000;
+
+    private final PeriodFeedbackCache summaryCache = new PeriodFeedbackCache(SUMMARY_CACHE_MAX_ENTRIES);
 
     private final SubmissionRepository submissionRepository;
     private final RoundRepository roundRepository;
@@ -50,7 +59,7 @@ public class FeedbackService {
     private final PeriodFeedbackProvider periodFeedbackProvider;
     private final Clock clock;
 
-    /** {@link PeriodStats}를 집계해 AI 포트에 넘기고 총평을 받아온다 — 이 메서드가 조립 진입점이다. */
+    /** {@link PeriodStats}를 집계해 AI 포트에 넘기고 총평을 받아온다. AI 총평이 없으면(기록 없음/AI 실패) null. */
     public PeriodFeedback getPeriodicFeedback(Long userId, FeedbackPeriod period) {
         return getPeriodicFeedbackWithStats(userId, period).feedback();
     }
@@ -60,11 +69,30 @@ public class FeedbackService {
      * 컨트롤러가 응답에 languageStats/difficultyStats처럼 집계 원본까지 담아야 할 때 이 메서드를
      * 쓴다 — {@code aggregateStats}를 따로 한 번 더 부르면 집계 쿼리 3종이 두 번 도는 걸 피하기
      * 위함이다.
+     *
+     * <p>AI 총평 규칙: ① 풀이 기록이 없으면(언어별 제출이 비어 있음) AI를 부르지 않고 총평 없이 통계만 반환한다.
+     * ② userId+period+통계가 같으면 메모리 캐시를 재사용한다. ③ AI가 실패하면 로그만 남기고 통계는 그대로,
+     * 총평만 null로 반환한다(503으로 올리지 않는다 — "내 기록" 통계가 AI 장애에 막히지 않게).
      */
     public PeriodFeedbackResult getPeriodicFeedbackWithStats(Long userId, FeedbackPeriod period) {
         PeriodStats stats = aggregateStats(userId, period);
-        PeriodFeedback feedback = periodFeedbackProvider.summarize(toAiPeriod(period), stats);
-        return new PeriodFeedbackResult(stats, feedback);
+        if (stats.languageCounts().isEmpty()) {
+            return new PeriodFeedbackResult(period, stats, null);
+        }
+
+        PeriodFeedbackCache.Key key = new PeriodFeedbackCache.Key(userId, period, stats);
+        PeriodFeedback cached = summaryCache.get(key);
+        if (cached != null) {
+            return new PeriodFeedbackResult(period, stats, cached);
+        }
+        try {
+            PeriodFeedback feedback = periodFeedbackProvider.summarize(toAiPeriod(period), stats);
+            summaryCache.put(key, feedback);
+            return new PeriodFeedbackResult(period, stats, feedback);
+        } catch (PeriodFeedbackFailedException e) {
+            log.warn("기간 AI 총평 생성 실패 — 통계만 반환한다. userId={}, period={}: {}", userId, period, e.getMessage(), e);
+            return new PeriodFeedbackResult(period, stats, null);
+        }
     }
 
     /** {@link PeriodFeedbackProvider#summarize} 호출에 필요한 4개 필드를 DB에서 집계한다. */
@@ -72,7 +100,7 @@ public class FeedbackService {
         LocalDateTime now = LocalDateTime.now(clock);
         Optional<PeriodWindow> window = resolveWindow(period, now);
         if (window.isEmpty()) {
-            // ROUND인데 아직 마감된 회차가 하나도 없는 경우(서비스 극초반) — 빈 통계로 응답한다.
+            // ROUND인데 열린 회차도 마감된 회차도 하나도 없는 경우(서비스 극초반) — 빈 통계로 응답한다.
             return new PeriodStats(Map.of(), Map.of(), Map.of(), null);
         }
 
@@ -100,31 +128,32 @@ public class FeedbackService {
     }
 
     /**
-     * 기간별 시작/종료 시각. ROUND는 가장 최근에 마감된 회차의 open~close, MONTHLY는
-     * {@code RankingBatchService}가 스냅샷 배치에 쓰는 것과 같은 관례(지난달 1일~말일)를 그대로
-     * 따른다.
+     * 기간별 시작/종료 시각. "내 기록"이 풀고 있는 지금 기간을 보여주도록 진행 중인 기간을 포함한다 —
+     * 예전에는 마감된 기간만 잡아서 이번 주에 문제를 풀어도 언어·난이도 통계가 전부 0으로 나왔다.
      *
-     * <p>WEEKLY는 {@code RankingBatchService}와 다르다 — 배치는 "트리거가 일요일 00시"라는
-     * 전제로 now-6일/now-1일을 그냥 뺐지만, 여기는 학생이 아무 요일에나 온디맨드로 호출한다.
-     * 그 전제를 그대로 가져오면 수요일에 호출했을 때 목~화(미래 포함) 구간이 잡히는 버그가
-     * 났다. 그래서 "오늘 이전(당일 제외)의 가장 최근 토요일"을 먼저 찾고 거기서 6일을
-     * 빼는 방식으로 요일에 무관하게 항상 "가장 최근에 끝난 월~토"를 잡는다. 토요일 당일에
-     * 호출해도 그날은 아직 안 끝난 주이므로 previousOrSame이 아니라 previous를 써서 지난주로
-     * 밀어낸다.
+     * <ul>
+     *   <li>ROUND: 지금 열려 있는 회차(open~close). 열린 회차가 없으면 가장 최근에 마감된 회차.
+     *   <li>WEEKLY: 이번 주 월~토(일요일 호출이면 방금 끝난 그 주). 요일에 무관하게 항상 미래를 포함하지 않는
+     *       이번 주 구간이다(예전 버그: 랭킹 배치처럼 now-6일/now-1일로 빼면 수요일 호출 시 미래가 섞였다).
+     *   <li>MONTHLY: 이번 달 1일~말일. 랭킹 MONTHLY 배치가 쓰는 round_date 기준 달 경계와 같다.
+     * </ul>
+     * 끝 시각은 모두 배타(다음 날/다음 달 00:00)다. 집계 쿼리가 submittedAt &lt; end 로 비교한다.
      */
     private Optional<PeriodWindow> resolveWindow(FeedbackPeriod period, LocalDateTime now) {
         return switch (period) {
-            case ROUND -> roundRepository.findTopClosedRoundWithProblems(now)
+            case ROUND -> roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(now, now)
+                    .or(() -> roundRepository.findTopClosedRoundWithProblems(now))
                     .map(r -> new PeriodWindow(r.getOpenAt(), r.getCloseAt()));
             case WEEKLY -> {
-                LocalDate saturday = now.toLocalDate().with(TemporalAdjusters.previous(DayOfWeek.SATURDAY));
-                LocalDate monday = saturday.minusDays(5);
-                yield Optional.of(new PeriodWindow(monday.atStartOfDay(), saturday.plusDays(1).atStartOfDay()));
+                LocalDate today = now.toLocalDate();
+                LocalDate monday = today.getDayOfWeek() == DayOfWeek.SUNDAY
+                        ? today.minusDays(6)
+                        : today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+                yield Optional.of(new PeriodWindow(monday.atStartOfDay(), monday.plusDays(6).atStartOfDay()));
             }
             case MONTHLY -> {
-                LocalDate firstDay = now.toLocalDate().minusMonths(1).withDayOfMonth(1);
-                LocalDate lastDay = now.toLocalDate().withDayOfMonth(1).minusDays(1);
-                yield Optional.of(new PeriodWindow(firstDay.atStartOfDay(), lastDay.plusDays(1).atStartOfDay()));
+                LocalDate firstDay = now.toLocalDate().withDayOfMonth(1);
+                yield Optional.of(new PeriodWindow(firstDay.atStartOfDay(), firstDay.plusMonths(1).atStartOfDay()));
             }
         };
     }

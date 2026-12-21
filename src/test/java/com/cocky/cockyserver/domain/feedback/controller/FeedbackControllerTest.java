@@ -59,6 +59,21 @@ class FeedbackControllerTest {
     }
 
     @Test
+    void AI_총평이_없으면_통계는_그대로_aiSummary와_studyRecommend는_null이다() throws Exception {
+        PeriodStats stats = stats(Map.of(Language.JAVA, 1), Map.of(Difficulty.EASY, 1), Map.of(), null);
+        when(feedbackService.getPeriodicFeedbackWithStats(eq(USER_ID), eq(FeedbackPeriod.WEEKLY)))
+                .thenReturn(new PeriodFeedbackResult(FeedbackPeriod.WEEKLY, stats, null));
+
+        mockMvc.perform(get("/api/v1/feedback/periodic").param("period", "WEEKLY"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.period").value("WEEKLY"))
+                .andExpect(jsonPath("$.languageStats.JAVA").value(1))
+                .andExpect(jsonPath("$.difficultyStats.EASY").value(1))
+                .andExpect(jsonPath("$.aiSummary").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.studyRecommend").value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
     void ROUND_요청시_200과_응답_필드가_정상_직렬화되고_studyRecommend는_null이다() throws Exception {
         PeriodStats stats = stats(
                 Map.of(Language.PYTHON, 3, Language.C, 1, Language.JAVA, 2),

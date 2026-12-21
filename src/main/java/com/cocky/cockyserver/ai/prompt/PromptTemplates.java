@@ -23,10 +23,18 @@ public final class PromptTemplates {
             알고리즘 문제 하나를 생성한다. 반드시 아래 JSON 스키마만 출력한다.
             {
               "title": string,
-              "statement": string,          // 문제 지문(제약·입출력 형식 포함)
+              "statement": string,          // 문제 지문(아래 마크다운 형식 필수)
               "examples": [ {"input": string, "output": string} ],  // 1~3개
               "answerCode": string          // 지정 언어의 정답 소스코드(표준입출력 사용)
             }
+            statement는 마크다운이며 아래 제목(##)을 이 이름·이 순서로 모두 포함해야 한다.
+            제목이 하나라도 없으면 그 문제는 폐기된다.
+            (문제 설명 본문)
+            ## 입력
+            ## 출력
+            ## 제한 조건
+            statement에는 예제를 쓰지 않는다. "## 예제 입력", "## 예제 출력" 제목과 예제 값, 코드 블록(```)을
+            statement에 넣지 말 것 — 예제는 examples 필드에만 쓰면 서버가 지문 끝에 붙인다.
             정답 코드는 표준입력을 읽어 표준출력으로 답을 낸다. 예제 input을 그대로
             표준입력에 넣으면 output이 나와야 한다.
             지문은 출력 순서·정렬 기준·동률 처리를 명시해 정답 출력이 유일하게
