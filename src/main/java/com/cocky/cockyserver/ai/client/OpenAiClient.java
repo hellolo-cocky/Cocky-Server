@@ -30,6 +30,7 @@ public class OpenAiClient {
 
     private final RestClient restClient;
     private final boolean jsonMode;
+    private final long timeoutMs;
 
     /**
      * classic Jackson2 {@code ObjectMapper}({@link com.cocky.cockyserver.global.config.JacksonConfig})를
@@ -54,6 +55,7 @@ public class OpenAiClient {
     public OpenAiClient(AiProperties props, ObjectMapper objectMapper, long timeoutMs) {
         AiProperties.OpenAi cfg = props.openai();
         this.jsonMode = cfg.jsonMode();
+        this.timeoutMs = timeoutMs;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(timeoutMs));
         factory.setReadTimeout(Duration.ofMillis(timeoutMs));
@@ -88,6 +90,15 @@ public class OpenAiClient {
             }
         }
         return true;
+    }
+
+    /** 예외 체인의 가장 안쪽 원인. 순환 참조 방어를 위해 깊이를 제한한다. */
+    public static Throwable rootCause(Throwable t) {
+        Throwable cur = t;
+        for (int i = 0; i < 20 && cur.getCause() != null && cur.getCause() != cur; i++) {
+            cur = cur.getCause();
+        }
+        return cur;
     }
 
     /**
@@ -133,6 +144,7 @@ public class OpenAiClient {
         }
 
         JsonNode response;
+        long startNanos = System.nanoTime();
         try {
             response = restClient.post()
                     .uri("/chat/completions")
@@ -143,7 +155,12 @@ public class OpenAiClient {
         } catch (RestClientException e) {
             // 401/429/5xx/타임아웃 등 — 호출부(오케스트레이터)가 OpenAiException.isRetryable()로 재시도 판단.
             boolean retryable = isRetryable(e);
-            log.warn("OpenAI 호출 실패(model={}, retryable={}): {}", model, retryable, e.getMessage());
+            long elapsedMs = (System.nanoTime() - startNanos) / 1_000_000;
+            Throwable root = rootCause(e);
+            // 요청 본문·API 키는 찍지 않는다. root cause는 클래스+메시지만(타임아웃 vs 연결 끊김 vs 5xx 구분용).
+            log.warn("OpenAI 호출 실패(model={}, retryable={}, elapsedMs={}, timeoutMs={}, rootCause={}: {}): {}",
+                    model, retryable, elapsedMs, timeoutMs,
+                    root.getClass().getName(), root.getMessage(), e.getMessage());
             throw new OpenAiException("OpenAI 호출 실패: " + e.getMessage(), e, retryable);
         }
 
