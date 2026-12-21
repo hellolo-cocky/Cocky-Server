@@ -36,7 +36,7 @@ class ProblemControllerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"LATEST", "latest", "ACCURACY_ASC", "accuracy_desc", "accuracy,asc", "ACCURACY,DESC",
-            "Accuracy,Desc"})
+            "Accuracy,Desc", "createdAt,desc", "CREATEDAT,DESC"})
     void 정렬_값은_대소문자와_Spring_표기를_모두_받아_200이다(String sort) throws Exception {
         mockMvc.perform(get("/api/v1/problems").param("sort", sort).header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
