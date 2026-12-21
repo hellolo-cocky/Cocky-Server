@@ -128,9 +128,11 @@ public class ProblemGeneratorService implements ProblemGenerator {
                     verified = reverified;
                 }
 
+                // 유사도·난이도 확인은 예제를 붙이기 전 지문으로 끝났다. 저장용 지문에만 검증된 예제를 붙인다.
                 recheckDifficulty(diff, parsed.statement);
+                String statementWithExamples = StatementFormat.withExamples(parsed.statement, verified.examples());
                 GeneratedProblem problem = new GeneratedProblem(lang, diff, parsed.title,
-                        parsed.statement, verified.examples(), parsed.answerCode, req.roundSubtype());
+                        statementWithExamples, verified.examples(), parsed.answerCode, req.roundSubtype());
                 return GenerationItem.success(problem, attempt);
             } catch (RuntimeException e) {
                 if (e instanceof OpenAiException oe && !oe.isRetryable()) {
@@ -260,7 +262,8 @@ public class ProblemGeneratorService implements ProblemGenerator {
         try {
             JsonNode root = mapper.readTree(json);
             String title = root.path("title").asText("");
-            String statement = root.path("statement").asText("");
+            // AI가 그래도 쓴 예제 섹션은 제거한다 — 예제는 검증 통과 후 서버가 직접 붙인다(StatementFormat).
+            String statement = StatementFormat.stripExampleSections(root.path("statement").asText(""));
             String answerCode = root.path("answerCode").asText("");
             if (statement.isBlank() || answerCode.isBlank()) {
                 throw new IllegalStateException("생성 JSON 필수 필드 누락");
