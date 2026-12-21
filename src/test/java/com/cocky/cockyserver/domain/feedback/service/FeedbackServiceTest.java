@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -82,11 +83,10 @@ class FeedbackServiceTest {
         return new LocalDateTime[] {startCaptor.getValue(), endCaptor.getValue()};
     }
 
-    // 2026-07-08은 수요일(RoundSchedulerServiceTest와 동일 기준일) → 7/6 월, 7/4 토, 6/29 월,
-    // 7/11 토, 7/12 일.
+    // 2026-07-08은 수요일(RoundSchedulerServiceTest와 동일 기준일) → 7/6 월, 7/11 토, 7/12 일, 7/13 월.
 
     @Test
-    void WEEKLY_일요일_호출_시_직전_월요일부터_토요일까지_집계한다() {
+    void WEEKLY_일요일_호출_시_방금_끝난_월요일부터_토요일까지_집계한다() {
         LocalDateTime[] window = weeklyWindow(LocalDateTime.of(2026, 7, 12, 10, 0)); // 일요일
 
         assertThat(window[0]).isEqualTo(LocalDateTime.of(2026, 7, 6, 0, 0));
@@ -94,30 +94,50 @@ class FeedbackServiceTest {
     }
 
     @Test
-    void WEEKLY_수요일_호출_시_지난주_월요일부터_토요일까지_집계한다() {
+    void WEEKLY_수요일_호출_시_이번주_월요일부터_토요일까지_집계한다() {
         LocalDateTime[] window = weeklyWindow(LocalDateTime.of(2026, 7, 8, 15, 0)); // 수요일
 
-        assertThat(window[0]).isEqualTo(LocalDateTime.of(2026, 6, 29, 0, 0));
-        assertThat(window[1]).isEqualTo(LocalDateTime.of(2026, 7, 5, 0, 0));
+        assertThat(window[0]).isEqualTo(LocalDateTime.of(2026, 7, 6, 0, 0));
+        assertThat(window[1]).isEqualTo(LocalDateTime.of(2026, 7, 12, 0, 0));
     }
 
     @Test
-    void WEEKLY_토요일_호출_시_당일이_아니라_지난주_월요일부터_토요일까지_집계한다() {
-        LocalDateTime[] window = weeklyWindow(LocalDateTime.of(2026, 7, 11, 9, 0)); // 토요일(당일)
+    void WEEKLY_월요일과_토요일_호출도_같은_이번주_구간이다() {
+        LocalDateTime[] monday = weeklyWindow(LocalDateTime.of(2026, 7, 6, 0, 30));
+        LocalDateTime[] saturday = weeklyWindow(LocalDateTime.of(2026, 7, 11, 9, 0));
 
-        assertThat(window[0]).isEqualTo(LocalDateTime.of(2026, 6, 29, 0, 0));
-        assertThat(window[1]).isEqualTo(LocalDateTime.of(2026, 7, 5, 0, 0));
+        assertThat(monday).containsExactly(LocalDateTime.of(2026, 7, 6, 0, 0), LocalDateTime.of(2026, 7, 12, 0, 0));
+        assertThat(saturday).containsExactly(LocalDateTime.of(2026, 7, 6, 0, 0), LocalDateTime.of(2026, 7, 12, 0, 0));
     }
 
     @Test
-    void MONTHLY_호출_요일과_무관하게_지난달_1일부터_말일까지_집계한다() {
+    void MONTHLY_호출_요일과_무관하게_이번달_1일부터_말일까지_집계한다() {
         LocalDateTime[] wednesdayCall = monthlyWindow(LocalDateTime.of(2026, 7, 8, 12, 0));
         LocalDateTime[] saturdayCall = monthlyWindow(LocalDateTime.of(2026, 7, 11, 12, 0));
 
-        LocalDateTime expectedStart = LocalDateTime.of(2026, 6, 1, 0, 0);
-        LocalDateTime expectedEnd = LocalDateTime.of(2026, 7, 1, 0, 0);
+        LocalDateTime expectedStart = LocalDateTime.of(2026, 7, 1, 0, 0);
+        LocalDateTime expectedEnd = LocalDateTime.of(2026, 8, 1, 0, 0);
         assertThat(wednesdayCall).containsExactly(expectedStart, expectedEnd);
         assertThat(saturdayCall).containsExactly(expectedStart, expectedEnd);
+    }
+
+    @Test
+    void ROUND는_열려_있는_회차가_있으면_그_회차를_마감된_회차보다_우선한다() {
+        SubmissionRepository submissionRepository = mock(SubmissionRepository.class);
+        RoundRepository roundRepository = mock(RoundRepository.class);
+        stubEmptyAggregates(submissionRepository);
+        LocalDateTime now = LocalDateTime.of(2026, 7, 8, 12, 0);
+        com.cocky.cockyserver.domain.round.entity.Round open = new com.cocky.cockyserver.domain.round.entity.Round(
+                new Topic("t", 1), now.toLocalDate(), now.toLocalDate().atStartOfDay(),
+                now.toLocalDate().atTime(23, 59, 59));
+        when(roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(now, now))
+                .thenReturn(Optional.of(open));
+
+        serviceAt(now, submissionRepository, roundRepository).aggregateStats(1L, FeedbackPeriod.ROUND);
+
+        verify(submissionRepository).aggregateLanguageCountsByUserAndPeriod(
+                1L, now.toLocalDate().atStartOfDay(), now.toLocalDate().atTime(23, 59, 59));
+        verify(roundRepository, never()).findTopClosedRoundWithProblems(any());
     }
 
     // ── 여기부터 aggregateStats() 관련 테스트: enum 매핑 / resolveNextTopic 분기.
@@ -392,10 +412,112 @@ class FeedbackServiceTest {
             FeedbackService service = new FeedbackService(
                     submissionRepository, roundRepository, topicRepository, provider, clock);
 
+            stubEmptyAggregates(submissionRepository);
+            // ROUND는 열린/마감 회차가 있어야 집계 구간이 생긴다.
+            when(roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(any(), any()))
+                    .thenReturn(Optional.of(new com.cocky.cockyserver.domain.round.entity.Round(
+                            new Topic("t", 1), FIXED_NOW.toLocalDate(), FIXED_NOW.toLocalDate().atStartOfDay(),
+                            FIXED_NOW.toLocalDate().atTime(23, 59, 59))));
+            SubmissionRepository.LanguageCount javaRow =
+                    languageCount(com.cocky.cockyserver.domain.problem.entity.Language.JAVA, 1);
+            when(submissionRepository.aggregateLanguageCountsByUserAndPeriod(any(), any(), any()))
+                    .thenReturn(List.of(javaRow));
+            when(provider.summarize(any(), any())).thenReturn(aiFeedback(period));
+
             service.getPeriodicFeedbackWithStats(1L, period);
 
             // API enum이 아니라 AI 모듈 계약 타입(ai.dto.Period)이 포트에 넘어가야 한다.
             verify(provider).summarize(eq(com.cocky.cockyserver.ai.dto.Period.valueOf(period.name())), any());
         }
+    }
+
+    // ── AI 총평: 기록 없음 / 캐시 / 실패 흡수
+
+    private static com.cocky.cockyserver.ai.dto.PeriodFeedback aiFeedback(FeedbackPeriod period) {
+        return new com.cocky.cockyserver.ai.dto.PeriodFeedback(
+                com.cocky.cockyserver.ai.dto.Period.valueOf(period.name()), "총평", null);
+    }
+
+    private static class Fixture {
+        final SubmissionRepository submissions = mock(SubmissionRepository.class);
+        final PeriodFeedbackProvider provider = mock(PeriodFeedbackProvider.class);
+        final FeedbackService service;
+
+        Fixture(FeedbackServiceTest t) {
+            service = new FeedbackService(submissions, mock(RoundRepository.class), mock(TopicRepository.class),
+                    provider, Clock.fixed(FIXED_NOW.atZone(TEST_ZONE).toInstant(), TEST_ZONE));
+            t.stubEmptyAggregates(submissions);
+        }
+
+        void solved(long javaCount) {
+            SubmissionRepository.LanguageCount row = mockLanguageCount(javaCount);
+            when(submissions.aggregateLanguageCountsByUserAndPeriod(any(), any(), any())).thenReturn(List.of(row));
+        }
+
+        private SubmissionRepository.LanguageCount mockLanguageCount(long count) {
+            SubmissionRepository.LanguageCount row = mock(SubmissionRepository.LanguageCount.class);
+            when(row.getLanguage()).thenReturn(com.cocky.cockyserver.domain.problem.entity.Language.JAVA);
+            when(row.getCount()).thenReturn(count);
+            return row;
+        }
+    }
+
+    @Test
+    void 풀이_기록이_없으면_AI를_부르지_않고_통계만_반환한다() {
+        Fixture f = new Fixture(this);
+
+        var result = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+
+        assertThat(result.feedback()).isNull();
+        assertThat(result.period()).isEqualTo(FeedbackPeriod.WEEKLY);
+        verify(f.provider, never()).summarize(any(), any());
+    }
+
+    @Test
+    void 같은_사용자_기간_통계면_캐시를_재사용하고_통계가_바뀌면_다시_호출한다() {
+        Fixture f = new Fixture(this);
+        when(f.provider.summarize(any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
+        f.solved(1);
+
+        f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        var second = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        assertThat(second.feedback().summary()).isEqualTo("총평");
+        verify(f.provider, times(1)).summarize(any(), any());
+
+        f.solved(2); // 새 제출로 통계 변경 → 키가 달라짐
+        f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        f.service.getPeriodicFeedbackWithStats(2L, FeedbackPeriod.WEEKLY); // 다른 사용자도 별도
+        verify(f.provider, times(3)).summarize(any(), any());
+    }
+
+    @Test
+    void AI가_실패하면_통계는_그대로_총평만_null이고_실패는_캐시하지_않는다() {
+        Fixture f = new Fixture(this);
+        when(f.provider.summarize(any(), any()))
+                .thenThrow(new com.cocky.cockyserver.ai.port.PeriodFeedbackFailedException("boom", null))
+                .thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
+        f.solved(1);
+
+        var failed = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        assertThat(failed.feedback()).isNull();
+        assertThat(failed.stats().languageCounts()).containsEntry(
+                com.cocky.cockyserver.ai.dto.Language.JAVA, 1);
+
+        var retried = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        assertThat(retried.feedback()).isNotNull();
+        verify(f.provider, times(2)).summarize(any(), any());
+    }
+
+    @Test
+    void 캐시는_크기_제한을_넘으면_오래된_항목부터_버린다() {
+        PeriodFeedbackCache cache = new PeriodFeedbackCache(2);
+        var stats = new PeriodStats(Map.of(), Map.of(), Map.of(), null);
+        var fb = aiFeedback(FeedbackPeriod.ROUND);
+        cache.put(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND, stats), fb);
+        cache.put(new PeriodFeedbackCache.Key(2L, FeedbackPeriod.ROUND, stats), fb);
+        cache.put(new PeriodFeedbackCache.Key(3L, FeedbackPeriod.ROUND, stats), fb);
+
+        assertThat(cache.size()).isEqualTo(2);
+        assertThat(cache.get(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND, stats))).isNull();
     }
 }

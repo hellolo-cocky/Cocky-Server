@@ -2,6 +2,7 @@ package com.cocky.cockyserver.domain.feedback.dto;
 
 import com.cocky.cockyserver.ai.dto.PeriodFeedback;
 import com.cocky.cockyserver.ai.dto.PeriodStats;
+import com.cocky.cockyserver.domain.feedback.FeedbackPeriod;
 
 /**
  * {@link com.cocky.cockyserver.domain.feedback.service.FeedbackService#getPeriodicFeedbackWithStats}
@@ -10,5 +11,15 @@ import com.cocky.cockyserver.ai.dto.PeriodStats;
  * 집계는 내부에서 버린다 — 컨트롤러가 따로 {@code aggregateStats}를 다시 부르면 집계 쿼리
  * 3종이 두 번 돌기 때문에, 한 번의 집계로 둘 다 얻어가는 조립용 캐리어를 별도로 둔다.
  */
-public record PeriodFeedbackResult(PeriodStats stats, PeriodFeedback feedback) {
+public record PeriodFeedbackResult(FeedbackPeriod period, PeriodStats stats, PeriodFeedback feedback) {
+
+    /** AI 총평이 있는 경우 — 기간은 총평에서 가져온다. */
+    public PeriodFeedbackResult(PeriodStats stats, PeriodFeedback feedback) {
+        this(PeriodFeedbackResponse.fromAiPeriod(feedback.period()), stats, feedback);
+    }
+
+    /** feedback이 null이면 AI 총평 없음(풀이 기록이 없거나 AI 실패) — 통계만 내려간다. */
+    public boolean hasSummary() {
+        return feedback != null;
+    }
 }

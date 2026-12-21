@@ -153,10 +153,12 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      * 유저별 "해당 라운드 문제당 마지막 제출"(is_latest=true)의 score 합산. 랭킹 배치가
      * 직전 마감 라운드(9문제) 점수만 집계할 때 사용한다 — 과거 재제출은 is_latest=false로
      * 이미 걸러져 있으므로 별도 MAX(id) 서브쿼리가 필요 없다. 동점자 처리를 위해 점수
-     * 내림차순 정렬 시 유저 id 오름차순으로 tie-break한다.
+     * 내림차순 정렬 시 유저 id 오름차순으로 tie-break한다. 채점 미완료(PENDING) 제출은 점수 집계에서 제외한다
+     * (스냅샷 배치와 진행 중 기간 실시간 랭킹이 같은 쿼리를 쓴다).
      */
     @Query("select s.user.id as userId, sum(s.score) as totalScore "
             + "from Submission s where s.latest = true and s.problem.round.id = :roundId "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
             + "group by s.user.id "
             + "order by sum(s.score) desc, s.user.id asc")
     List<UserScoreAggregate> aggregateLatestScoreByUserForRound(@Param("roundId") Long roundId);
@@ -168,6 +170,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     @Query("select s.user.id as userId, sum(s.score) as totalScore "
             + "from Submission s where s.latest = true "
             + "and s.problem.round.roundDate between :start and :end "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
             + "group by s.user.id "
             + "order by sum(s.score) desc, s.user.id asc")
     List<UserScoreAggregate> aggregateLatestScoreByUserForPeriod(
