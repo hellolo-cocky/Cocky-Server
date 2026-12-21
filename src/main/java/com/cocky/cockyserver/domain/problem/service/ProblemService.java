@@ -97,20 +97,30 @@ public class ProblemService {
                                             ProblemSort sort, int page, int size) {
         LocalDateTime now = LocalDateTime.now(clock);
         Pageable pageable = PageRequest.of(page, size);
+        Page<Problem> problems;
+        Map<Long, ProblemSubmissionStats> stats;
         if (sort == ProblemSort.ACCURACY_ASC || sort == ProblemSort.ACCURACY_DESC) {
-            return ProblemPageResponse.from(
-                    searchOrderByAccuracy(now, language, difficulty, keyword, sort, pageable)
-                            .map(ProblemListItemResponse::from));
+            // 정렬하려고 이미 전체를 집계했으므로 그 결과를 응답 필드에도 재사용한다(추가 쿼리 없음).
+            AccuracySorted sorted = searchOrderByAccuracy(now, language, difficulty, keyword, sort, pageable);
+            problems = sorted.page();
+            stats = sorted.stats();
+        } else {
+            problems = sort == ProblemSort.DIFFICULTY
+                    ? problemRepository.searchOpenOrderByDifficulty(now, language, difficulty, keyword, pageable)
+                    : problemRepository.searchOpenOrderByLatest(now, language, difficulty, keyword, pageable);
+            stats = statsByProblemId(problems.getContent());
         }
-        Page<Problem> problems = sort == ProblemSort.DIFFICULTY
-                ? problemRepository.searchOpenOrderByDifficulty(now, language, difficulty, keyword, pageable)
-                : problemRepository.searchOpenOrderByLatest(now, language, difficulty, keyword, pageable);
-        return ProblemPageResponse.from(problems.map(ProblemListItemResponse::from));
+        return ProblemPageResponse.from(problems.map(
+                problem -> ProblemListItemResponse.of(problem, stats.getOrDefault(problem.getId(), NO_SUBMISSIONS))));
+    }
+
+    /** 정답률 정렬 결과 한 페이지와, 정렬에 쓴 전체 문제의 집계(응답 필드 재사용용). */
+    private record AccuracySorted(Page<Problem> page, Map<Long, ProblemSubmissionStats> stats) {
     }
 
     /** 필터에 맞는 문제 전부 + 배치 집계 1회(N+1 없음) → 메모리 정렬·페이징. 같은 정답률은 최신순을 유지한다(안정 정렬). */
-    private Page<Problem> searchOrderByAccuracy(LocalDateTime now, Language language, Difficulty difficulty,
-                                                String keyword, ProblemSort sort, Pageable pageable) {
+    private AccuracySorted searchOrderByAccuracy(LocalDateTime now, Language language, Difficulty difficulty,
+                                                 String keyword, ProblemSort sort, Pageable pageable) {
         List<Problem> all = problemRepository.searchOpenAll(now, language, difficulty, keyword);
         Map<Long, ProblemSubmissionStats> stats = statsByProblemId(all);
         Map<Long, BigDecimal> rates = new HashMap<>();
@@ -127,7 +137,7 @@ public class ProblemService {
                 .toList();
         int from = (int) Math.min(pageable.getOffset(), sorted.size());
         int to = Math.min(from + pageable.getPageSize(), sorted.size());
-        return new PageImpl<>(sorted.subList(from, to), pageable, sorted.size());
+        return new AccuracySorted(new PageImpl<>(sorted.subList(from, to), pageable, sorted.size()), stats);
     }
 
     /** 문제 목록의 통계를 한 번에 집계한다. 제출이 없는 문제는 map에 없다. */

@@ -254,6 +254,55 @@ class ProblemServiceTest {
         verify(submissionRepository, never()).aggregateStatsByProblemIds(any());
     }
 
+    // ── 목록 항목의 제출 수·정답률 ───────────────────────────────────────────────
+
+    @Test
+    void 목록_항목에_상세와_같은_이름의_제출수와_정답률이_들어간다() {
+        Round round = round();
+        when(problemRepository.searchOpenOrderByLatest(eq(NOW), isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(
+                        problemWithId(round, 1, "a"), problemWithId(round, 2, "b"))));
+        when(submissionRepository.aggregateStatsByProblemIds(any())).thenReturn(List.of(
+                new StatsRow(1L, 7L, 1L, 3L)));   // 2번 문제는 제출 0건이라 행이 없다
+
+        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.LATEST, 0, 20);
+
+        assertEquals(7L, response.content().get(0).submissionCount());
+        assertEquals(new BigDecimal("33.3"), response.content().get(0).acceptanceRate());
+        assertEquals(0L, response.content().get(1).submissionCount());
+        assertNull(response.content().get(1).acceptanceRate());
+        verify(submissionRepository, times(1)).aggregateStatsByProblemIds(any());   // 문제마다 쿼리 금지(N+1)
+        verify(submissionRepository, never()).aggregateStatsByProblemId(any());
+    }
+
+    @Test
+    void 난이도_정렬_목록에도_제출수와_정답률이_들어간다() {
+        Round round = round();
+        when(problemRepository.searchOpenOrderByDifficulty(
+                eq(NOW), isNull(), isNull(), isNull(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(problemWithId(round, 1, "a"))));
+        when(submissionRepository.aggregateStatsByProblemIds(any())).thenReturn(List.of(
+                new StatsRow(1L, 4L, 2L, 4L)));   // 2/4 → 50.0
+
+        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.DIFFICULTY, 0, 20);
+
+        assertEquals(4L, response.content().get(0).submissionCount());
+        assertEquals(new BigDecimal("50.0"), response.content().get(0).acceptanceRate());
+    }
+
+    @Test
+    void 정답률_정렬_목록은_정렬에_쓴_집계를_재사용해_응답_필드를_채운다() {
+        stubAccuracyFixture();
+
+        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 0, 3);
+
+        assertEquals(List.of(3L, 1L, 4L), ids(response));
+        assertEquals(new BigDecimal("100.0"), response.content().get(0).acceptanceRate());
+        assertEquals(3L, response.content().get(0).submissionCount());
+        assertEquals(new BigDecimal("33.3"), response.content().get(2).acceptanceRate());
+        verify(submissionRepository, times(1)).aggregateStatsByProblemIds(any());   // 추가 집계 없음
+    }
+
     // ── 회차 문제의 제출 수·정답률 ───────────────────────────────────────────────
 
     @Test
