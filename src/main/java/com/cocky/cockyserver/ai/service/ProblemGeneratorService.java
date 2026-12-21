@@ -32,6 +32,12 @@ public class ProblemGeneratorService implements ProblemGenerator {
 
     private static final Logger log = LoggerFactory.getLogger(ProblemGeneratorService.class);
 
+    /** 숨김 테스트: 입력 하나의 최대 길이, 유지해야 하는 최소/최대 개수. 예제 최대 3 + 숨김 최대 5 = 문제당 8개. */
+    private static final int MAX_HIDDEN_INPUT_LENGTH = 2000;
+    private static final int MIN_HIDDEN_TESTS = 3;
+    private static final int MAX_HIDDEN_TESTS = 5;
+    private static final int MAX_EXAMPLES = 3;
+
     private final OpenAiClient openAi;
     private final CodeExecutor executor;
     private final SimilarityChecker similarity;
@@ -129,10 +135,16 @@ public class ProblemGeneratorService implements ProblemGenerator {
                 }
 
                 // 유사도·난이도 확인은 예제를 붙이기 전 지문으로 끝났다. 저장용 지문에만 검증된 예제를 붙인다.
+                // 숨김 테스트: 입력만 AI 것을 쓰고 정답은 검증된 answerCode 실행 결과로 확정한다.
+                // 3개 미만이면 예외 → 아래 catch에서 사유를 남기고 재시도한다.
+                List<ExampleIo> hiddenTests = confirmHiddenTests(lang, parsed, verified.examples());
                 recheckDifficulty(diff, parsed.statement);
-                String statementWithExamples = StatementFormat.withExamples(parsed.statement, verified.examples());
+                // 지문에는 예제 1번만 공개한다. 나머지 예제와 숨김 테스트는 채점에만 쓴다.
+                String statementWithExamples = StatementFormat.withExamples(parsed.statement,
+                        verified.examples().subList(0, 1));
                 GeneratedProblem problem = new GeneratedProblem(lang, diff, parsed.title,
-                        statementWithExamples, verified.examples(), parsed.answerCode, req.roundSubtype());
+                        statementWithExamples, verified.examples(), hiddenTests, parsed.answerCode,
+                        req.roundSubtype());
                 return GenerationItem.success(problem, attempt);
             } catch (RuntimeException e) {
                 if (e instanceof OpenAiException oe && !oe.isRetryable()) {
@@ -186,6 +198,42 @@ public class ProblemGeneratorService implements ProblemGenerator {
         return VerifyOutcome.ok(confirmed);
     }
 
+    /**
+     * 숨김 입력을 정답 코드로 실행해 (입력, 출력) 쌍으로 확정한다. 입력이 비었거나 2000자 초과이거나 예제·다른
+     * 숨김 입력과 겹치면, 실행이 실패·타임아웃이거나 출력이 비면 그 입력을 버린다. 남은 게 {@link #MIN_HIDDEN_TESTS}개
+     * 미만이면 예외(재시도). 예제와 합쳐 {@link GeneratedProblem#MAX_TEST_CASES}개를 넘지 않게 자른다.
+     */
+    private List<ExampleIo> confirmHiddenTests(Language lang, Parsed parsed, List<ExampleIo> examples) {
+        if (executor instanceof DemoExecutor) {
+            log.warn("데모 실행기 사용 중 — 숨김 테스트 생성을 생략한다");
+            return List.of();
+        }
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        examples.forEach(ex -> seen.add(normalize(ex.input())));
+        int limit = Math.min(MAX_HIDDEN_TESTS, GeneratedProblem.MAX_TEST_CASES - examples.size());
+        List<ExampleIo> confirmed = new ArrayList<>();
+        for (String input : parsed.hiddenInputs) {
+            if (confirmed.size() >= limit) {
+                break;
+            }
+            if (input == null || input.isBlank() || input.length() > MAX_HIDDEN_INPUT_LENGTH
+                    || !seen.add(normalize(input))) {
+                continue;
+            }
+            ExecResult r = executor.run(new ExecRequest(lang, parsed.answerCode, input));
+            if (!r.success() || r.stdout() == null || r.stdout().isBlank()) {
+                log.info("숨김 입력 폐기 — 실행 실패/타임아웃/빈 출력(timedOut={})", r.timedOut());
+                continue;
+            }
+            confirmed.add(new ExampleIo(input, r.stdout().strip()));
+        }
+        if (confirmed.size() < MIN_HIDDEN_TESTS) {
+            throw new IllegalStateException("숨김 테스트 부족 — 유효한 입력 %d개(최소 %d개 필요)"
+                    .formatted(confirmed.size(), MIN_HIDDEN_TESTS));
+        }
+        return confirmed;
+    }
+
     /** 예제 검증 결과. reason이 null이면 성공, 아니면 실패 사유(원인별 구분). */
     private record VerifyOutcome(List<ExampleIo> examples, String reason) {
         boolean ok() {
@@ -222,7 +270,7 @@ public class ProblemGeneratorService implements ProblemGenerator {
             if (code.isBlank()) {
                 return null;
             }
-            return new Parsed(parsed.title, parsed.statement, code, parsed.examples);
+            return new Parsed(parsed.title, parsed.statement, code, parsed.examples, parsed.hiddenInputs);
         } catch (com.fasterxml.jackson.core.JsonProcessingException | RuntimeException e) {
             log.debug("정답 코드 수리 호출 실패: {}", e.getMessage());
             return null;
@@ -280,7 +328,15 @@ public class ProblemGeneratorService implements ProblemGenerator {
             if (examples.isEmpty()) {
                 throw new IllegalStateException("예제가 없음");
             }
-            return new Parsed(title, statement, answerCode, examples);
+            // 예제는 최대 3개까지만 쓴다(예제 + 숨김 5개 = 문제당 최대 8개 테스트).
+            if (examples.size() > MAX_EXAMPLES) {
+                examples = new ArrayList<>(examples.subList(0, MAX_EXAMPLES));
+            }
+            List<String> hiddenInputs = new ArrayList<>();
+            for (JsonNode node : root.path("hiddenInputs")) {
+                hiddenInputs.add(node.asText(""));
+            }
+            return new Parsed(title, statement, answerCode, examples, hiddenInputs);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             throw new IllegalStateException("생성 JSON 파싱 실패: " + e.getMessage(), e);
         }
@@ -290,6 +346,7 @@ public class ProblemGeneratorService implements ProblemGenerator {
         return s == null ? "" : s.strip().replace("\r\n", "\n");
     }
 
-    private record Parsed(String title, String statement, String answerCode, List<ExampleIo> examples) {
+    private record Parsed(String title, String statement, String answerCode, List<ExampleIo> examples,
+                          List<String> hiddenInputs) {
     }
 }

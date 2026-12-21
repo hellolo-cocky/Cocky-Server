@@ -142,6 +142,33 @@ class RoundSchedulerServiceTest {
     }
 
     @Test
+    void 예제_1번만_sample이고_나머지_예제와_숨김_테스트는_sample_false로_최대_8개_저장한다() {
+        stubFreshPlan();
+        var lang = com.cocky.cockyserver.ai.dto.Language.PYTHON;
+        var diff = com.cocky.cockyserver.ai.dto.Difficulty.EASY;
+        List<ExampleIo> examples = List.of(new ExampleIo("e1", "o1"), new ExampleIo("e2", "o2"),
+                new ExampleIo("e3", "o3"));
+        List<ExampleIo> hidden = List.of(new ExampleIo("h1", "p1"), new ExampleIo("h2", "p2"),
+                new ExampleIo("h3", "p3"), new ExampleIo("h4", "p4"), new ExampleIo("h5", "p5"),
+                new ExampleIo("h6", "p6"));
+        GeneratedProblem generated = new GeneratedProblem(lang, diff, "제목", "지문", examples, hidden,
+                "answer", "시뮬레이션");
+        when(problemGenerator.generate(any()))
+                .thenReturn(new GenerationOutcome(List.of(GenerationItem.success(generated, 1))));
+
+        schedulerService.triggerRoundGeneration();
+
+        ArgumentCaptor<com.cocky.cockyserver.domain.problem.entity.TestCase> captor =
+                ArgumentCaptor.forClass(com.cocky.cockyserver.domain.problem.entity.TestCase.class);
+        verify(testCaseRepository, times(8)).save(captor.capture());
+        List<com.cocky.cockyserver.domain.problem.entity.TestCase> saved = captor.getAllValues();
+        assertEquals(List.of("e1", "e2", "e3", "h1", "h2", "h3", "h4", "h5"),
+                saved.stream().map(com.cocky.cockyserver.domain.problem.entity.TestCase::getInput).toList());
+        assertEquals(List.of(true, false, false, false, false, false, false, false),
+                saved.stream().map(com.cocky.cockyserver.domain.problem.entity.TestCase::isSample).toList());
+    }
+
+    @Test
     void sevenSucceedTwoFail_sequenceNoCoversFullNine() {
         stubFreshPlan();
         var lang = com.cocky.cockyserver.ai.dto.Language.PYTHON;

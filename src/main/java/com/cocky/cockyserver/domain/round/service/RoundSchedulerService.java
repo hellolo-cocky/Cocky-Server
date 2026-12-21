@@ -228,10 +228,11 @@ public class RoundSchedulerService {
                 true);
         problemRepository.save(problem);
 
-        List<ExampleIo> examples = generated.examples();
-        for (int i = 0; i < examples.size(); i++) {
-            ExampleIo example = examples.get(i);
-            testCaseRepository.save(new TestCase(problem, example.input(), example.output(), i == 0));
+        // 지문에 공개되는 예제 1번만 sample. 나머지 예제와 숨김 테스트는 is_sample=false(채점 전용).
+        List<ExampleIo> tests = generated.allTestCases();
+        for (int i = 0; i < tests.size(); i++) {
+            ExampleIo test = tests.get(i);
+            testCaseRepository.save(new TestCase(problem, test.input(), test.output(), i == 0));
         }
 
         aiGenerationLogRepository.save(
