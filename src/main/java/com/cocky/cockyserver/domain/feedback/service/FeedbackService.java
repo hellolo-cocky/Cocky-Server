@@ -70,13 +70,14 @@ public class FeedbackService {
      * 쓴다 — {@code aggregateStats}를 따로 한 번 더 부르면 집계 쿼리 3종이 두 번 도는 걸 피하기
      * 위함이다.
      *
-     * <p>AI 총평 규칙: ① 풀이 기록이 없으면(언어별 제출이 비어 있음) AI를 부르지 않고 총평 없이 통계만 반환한다.
+     * <p>AI 총평 규칙: ① 제출 기록이 아예 없으면(제출 수 0) AI를 부르지 않고 총평 없이 통계만 반환한다.
+     * 언어·난이도 통계는 AC 기준이라 오답만 있는 학생은 비어 있지만 제출은 있으므로 총평은 나온다.
      * ② userId+period+통계가 같으면 메모리 캐시를 재사용한다. ③ AI가 실패하면 로그만 남기고 통계는 그대로,
      * 총평만 null로 반환한다(503으로 올리지 않는다 — "내 기록" 통계가 AI 장애에 막히지 않게).
      */
     public PeriodFeedbackResult getPeriodicFeedbackWithStats(Long userId, FeedbackPeriod period) {
         PeriodStats stats = aggregateStats(userId, period);
-        if (stats.languageCounts().isEmpty()) {
+        if (stats.submissionCount() == 0) {
             return new PeriodFeedbackResult(period, stats, null);
         }
 
@@ -95,13 +96,13 @@ public class FeedbackService {
         }
     }
 
-    /** {@link PeriodFeedbackProvider#summarize} 호출에 필요한 4개 필드를 DB에서 집계한다. */
+    /** {@link PeriodFeedbackProvider#summarize} 호출에 필요한 통계를 DB에서 집계한다. 언어·난이도는 AC로 푼 문제를 중복 없이 센다. */
     public PeriodStats aggregateStats(Long userId, FeedbackPeriod period) {
         LocalDateTime now = LocalDateTime.now(clock);
         Optional<PeriodWindow> window = resolveWindow(period, now);
         if (window.isEmpty()) {
             // ROUND인데 열린 회차도 마감된 회차도 하나도 없는 경우(서비스 극초반) — 빈 통계로 응답한다.
-            return new PeriodStats(Map.of(), Map.of(), Map.of(), null);
+            return new PeriodStats(Map.of(), Map.of(), Map.of(), 0, 0, null);
         }
 
         LocalDateTime start = window.get().start();
@@ -122,9 +123,15 @@ public class FeedbackService {
         submissionRepository.aggregateWrongVerdictCountsByUserAndPeriod(userId, start, end)
                 .forEach(row -> wrongTypeCounts.put(row.getVerdict().name(), row.getCount().intValue()));
 
+        int submissionCount = Math.toIntExact(
+                submissionRepository.countSubmissionsByUserAndPeriod(userId, start, end));
+        int solvedCount = Math.toIntExact(
+                submissionRepository.countSolvedProblemsByUserAndPeriod(userId, start, end));
+
         String nextTopic = resolveNextTopic(period, now);
 
-        return new PeriodStats(languageCounts, difficultyCounts, wrongTypeCounts, nextTopic);
+        return new PeriodStats(languageCounts, difficultyCounts, wrongTypeCounts,
+                submissionCount, solvedCount, nextTopic);
     }
 
     /**

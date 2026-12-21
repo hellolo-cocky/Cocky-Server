@@ -10,6 +10,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.cocky.cockyserver.ai.dto.FeedbackCategory;
+import com.cocky.cockyserver.ai.dto.FeedbackItem;
+import com.cocky.cockyserver.ai.dto.InstantFeedback;
 import com.cocky.cockyserver.ai.port.InstantFeedbackProvider;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
@@ -194,6 +197,55 @@ class SubmissionServiceTest {
         assertEquals(new BigDecimal("0.00"), response.score());
         assertEquals(1, response.passedCount());
         assertEquals(2, response.totalCount());
+    }
+
+    private InstantFeedback feedbackWithReasons() {
+        return new InstantFeedback(List.of(
+                new FeedbackItem(FeedbackCategory.TIME, new BigDecimal("7.00"), "이중 반복문이 불필요"),
+                new FeedbackItem(FeedbackCategory.READABILITY, new BigDecimal("10.00"), "이름이 명확"),
+                new FeedbackItem(FeedbackCategory.ORIGINALITY, new BigDecimal("10.00"), "문제에 맞는 접근")),
+                "꼼꼼한 분석가");
+    }
+
+    private Submission submitWith(Verdict verdict, InstantFeedback feedback) {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem));
+        when(problemRepository.getReferenceById(any())).thenReturn(problem);
+        when(testCaseRepository.findByProblemIdOrderByIdAsc(any()))
+                .thenReturn(List.of(new TestCase(problem, "1", "1", true)));
+        when(judgeService.judge(any())).thenReturn(new JudgeResult(verdict, 1, 1, 50, 1024));
+        when(instantFeedbackProvider.evaluate(any())).thenReturn(feedback);
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(user);
+        when(submissionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        ArgumentCaptor<Submission> captor = ArgumentCaptor.forClass(Submission.class);
+        verify(submissionRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void AC면_요약과_항목별_이유를_합쳐_feedbackComment에_저장한다() {
+        Submission saved = submitWith(Verdict.AC, feedbackWithReasons());
+
+        assertEquals("""
+                꼼꼼한 분석가
+
+                시간복잡도 효율: 이중 반복문이 불필요
+                코드 가독성: 이름이 명확
+                풀이 독창성: 문제에 맞는 접근""", saved.getFeedbackComment());
+        assertEquals(new BigDecimal("7.00"), saved.getTimeScore());
+    }
+
+    @Test
+    void 오답이어도_점수는_0이고_항목별_이유는_저장한다() {
+        Submission saved = submitWith(Verdict.WA, feedbackWithReasons());
+
+        assertEquals(new BigDecimal("0.00"), saved.getTimeScore());
+        assertTrue(saved.getFeedbackComment().contains("시간복잡도 효율: 이중 반복문이 불필요"));
+        assertTrue(saved.getFeedbackComment().startsWith("꼼꼼한 분석가\n\n"));
     }
 
     @Test

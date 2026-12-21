@@ -244,20 +244,23 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     }
 
     /**
-     * 기간 피드백({@code PeriodStats}) 집계 쿼리 3종. 전부 제출 전체(AC 여부 무관) 기준이며
-     * verdict별 오답 집계만 AC를 제외한다 — 세 쿼리를 하나로 합치지 않고 목적별로 분리했다
-     * (데모 규모라 가독성이 우선, Object[] 대신 인터페이스 projection으로 매핑).
+     * 기간 피드백({@code PeriodStats}) 집계 쿼리. 언어별·난이도별은 "푼 문제 수"(AC를 받은 서로 다른 문제,
+     * count distinct problem)이고, 오답 유형만 제출 기준이다(AC·PENDING 제외). 제출 수·푼 문제 수 합계는
+     * {@link #countSubmissionsByUserAndPeriod}·{@link #countSolvedProblemsByUserAndPeriod}가 따로 구한다 —
+     * 세 쿼리를 하나로 합치지 않고 목적별로 분리했다(데모 규모라 가독성이 우선, 인터페이스 projection으로 매핑).
      */
-    @Query("select s.language as language, count(s) as count "
+    @Query("select s.language as language, count(distinct s.problem.id) as count "
             + "from Submission s "
             + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
             + "group by s.language")
     List<LanguageCount> aggregateLanguageCountsByUserAndPeriod(
             @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
-    @Query("select s.problem.difficulty as difficulty, count(s) as count "
+    @Query("select s.problem.difficulty as difficulty, count(distinct s.problem.id) as count "
             + "from Submission s "
             + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
             + "group by s.problem.difficulty")
     List<DifficultyCount> aggregateDifficultyCountsByUserAndPeriod(
             @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
@@ -274,6 +277,20 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
             + "com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING) "
             + "group by s.verdict")
     List<VerdictCount> aggregateWrongVerdictCountsByUserAndPeriod(
+            @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    /** 기간 내 제출 수(정답·오답 모두, PENDING 제외). 같은 문제를 여러 번 제출하면 그만큼 센다. */
+    @Query("select count(s) from Submission s "
+            + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING")
+    long countSubmissionsByUserAndPeriod(
+            @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    /** 기간 내 푼 문제 수(AC를 받은 서로 다른 문제). 언어가 달라도 같은 문제는 1개. */
+    @Query("select count(distinct s.problem.id) from Submission s "
+            + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC")
+    long countSolvedProblemsByUserAndPeriod(
             @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     interface LanguageCount {

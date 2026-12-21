@@ -92,17 +92,18 @@ class SubmissionRepositoryTest {
     }
 
     @Test
-    void 언어와_난이도와_오답유형을_기간내_제출만_집계한다() {
+    void 언어와_난이도는_AC로_푼_문제를_중복없이_세고_오답유형은_제출_기준으로_센다() {
         User user = persistUser();
         Problem easyJava = persistProblem(Language.JAVA, Difficulty.EASY);
         Problem normalPython = persistProblem(Language.PYTHON, Difficulty.NORMAL);
         Problem hardC = persistProblem(Language.C, Difficulty.HARD);
 
-        // 기간 내 제출 4건: JAVA 2, PYTHON 1, C 1 / EASY 2, NORMAL 1, HARD 1 / AC 1, WA 1, TLE 1, CE 1
+        // easyJava: AC 2번(중복)·CE 1번 → 푼 문제 1개. normalPython: WA만 → 푼 문제 아님. hardC: TLE만.
         persistSubmission(user, easyJava, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(1));
+        persistSubmission(user, easyJava, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(2));
+        persistSubmission(user, easyJava, Language.JAVA, Verdict.CE, PERIOD_START.plusDays(2));
         persistSubmission(user, normalPython, Language.PYTHON, Verdict.WA, PERIOD_START.plusHours(2));
         persistSubmission(user, hardC, Language.C, Verdict.TLE, PERIOD_START.plusHours(3));
-        persistSubmission(user, easyJava, Language.JAVA, Verdict.CE, PERIOD_START.plusDays(2));
 
         // 기간 경계 밖: 시작 직전, 종료 시각(배타적 상한이라 제외되어야 함)
         persistSubmission(user, normalPython, Language.PYTHON, Verdict.WA, PERIOD_START.minusHours(1));
@@ -117,26 +118,51 @@ class SubmissionRepositoryTest {
 
         assertThat(languageCounts)
                 .extracting(SubmissionRepository.LanguageCount::getLanguage, SubmissionRepository.LanguageCount::getCount)
-                .containsExactlyInAnyOrder(
-                        Tuple.tuple(Language.JAVA, 2L),
-                        Tuple.tuple(Language.PYTHON, 1L),
-                        Tuple.tuple(Language.C, 1L));
-
+                .containsExactly(Tuple.tuple(Language.JAVA, 1L));
         assertThat(difficultyCounts)
                 .extracting(SubmissionRepository.DifficultyCount::getDifficulty,
                         SubmissionRepository.DifficultyCount::getCount)
-                .containsExactlyInAnyOrder(
-                        Tuple.tuple(Difficulty.EASY, 2L),
-                        Tuple.tuple(Difficulty.NORMAL, 1L),
-                        Tuple.tuple(Difficulty.HARD, 1L));
+                .containsExactly(Tuple.tuple(Difficulty.EASY, 1L));
+        assertThat(submissionRepository.countSubmissionsByUserAndPeriod(user.getId(), PERIOD_START, PERIOD_END))
+                .isEqualTo(5L);
+        assertThat(submissionRepository.countSolvedProblemsByUserAndPeriod(user.getId(), PERIOD_START, PERIOD_END))
+                .isEqualTo(1L);
 
-        // AC 1건(easyJava)은 오답 유형이 아니므로 wrongTypeCounts에 없어야 한다.
+        // AC는 오답 유형이 아니므로 wrongTypeCounts에 없어야 한다.
         assertThat(wrongTypeCounts)
                 .extracting(SubmissionRepository.VerdictCount::getVerdict, SubmissionRepository.VerdictCount::getCount)
                 .containsExactlyInAnyOrder(
                         Tuple.tuple(Verdict.WA, 1L),
                         Tuple.tuple(Verdict.TLE, 1L),
                         Tuple.tuple(Verdict.CE, 1L));
+    }
+
+    @Test
+    void 같은_문제를_두_언어로_풀어도_푼_문제_수는_1이고_언어별로는_각각_센다() {
+        User user = persistUser();
+        Problem problem = persistProblem(Language.JAVA, Difficulty.NORMAL);
+        persistSubmission(user, problem, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(1));
+        persistSubmission(user, problem, Language.PYTHON, Verdict.AC, PERIOD_START.plusHours(2));
+
+        assertThat(submissionRepository.countSolvedProblemsByUserAndPeriod(user.getId(), PERIOD_START, PERIOD_END))
+                .isEqualTo(1L);
+        assertThat(submissionRepository.aggregateDifficultyCountsByUserAndPeriod(user.getId(), PERIOD_START, PERIOD_END))
+                .extracting(SubmissionRepository.DifficultyCount::getCount)
+                .containsExactly(1L);
+        assertThat(submissionRepository.aggregateLanguageCountsByUserAndPeriod(user.getId(), PERIOD_START, PERIOD_END))
+                .extracting(SubmissionRepository.LanguageCount::getLanguage)
+                .containsExactlyInAnyOrder(Language.JAVA, Language.PYTHON);
+    }
+
+    @Test
+    void 제출_수는_PENDING을_제외한다() {
+        User user = persistUser();
+        Problem problem = persistProblem(Language.JAVA, Difficulty.EASY);
+        persistSubmission(user, problem, Language.JAVA, Verdict.PENDING, PERIOD_START.plusHours(1));
+        persistSubmission(user, problem, Language.JAVA, Verdict.WA, PERIOD_START.plusHours(2));
+
+        assertThat(submissionRepository.countSubmissionsByUserAndPeriod(user.getId(), PERIOD_START, PERIOD_END))
+                .isEqualTo(1L);
     }
 
     @Test
