@@ -32,8 +32,11 @@ ENV TZ=Asia/Seoul
 # C/Python 답안코드 채점용 컴파일러·인터프리터 설치.
 # LocalProcessExecutor는 논윈도우 환경에서 "python3"을 직접 호출하므로(pythonCmd())
 # python 심볼릭 링크는 만들지 않는다 — 실제로 쓰이지 않는 별칭을 유지할 이유가 없다.
+# libc6-dev: --no-install-recommends로 gcc만 설치하면 libc 헤더(stdio.h, math.h)와 libm이 빠져
+# C 컴파일이 "stdio.h: No such file or directory"로 실패하므로 명시적으로 설치한다.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     gcc \
+    libc6-dev \
     python3 \
     && rm -rf /var/lib/apt/lists/*
 

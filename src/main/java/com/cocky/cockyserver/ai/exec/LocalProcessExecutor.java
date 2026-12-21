@@ -80,7 +80,8 @@ public class LocalProcessExecutor implements CodeExecutor {
     private ExecResult runC(Path dir, ExecRequest req) throws IOException {
         writeSource(dir, "main.c", req.sourceCode());
         String binName = WINDOWS ? "main.exe" : "main";
-        ExecResult compile = execute(dir, "", "gcc", "main.c", "-o", binName);
+        // cocky-runner와 같은 컴파일 옵션. -lm은 링커가 소스의 math 심볼을 해석하도록 소스 뒤에 둔다.
+        ExecResult compile = execute(dir, "", "gcc", "-O2", "-std=c17", "-o", binName, "main.c", "-lm");
         if (!compile.success()) {
             return new ExecResult("", compile.exitCode(), compile.timedOut(),
                     compile.compileError() != null ? compile.compileError() : "C 컴파일 실패");
