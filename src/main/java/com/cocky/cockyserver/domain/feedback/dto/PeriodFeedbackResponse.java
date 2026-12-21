@@ -14,7 +14,8 @@ import java.util.Map;
  * @param period 값 이름은 요청의 {@link FeedbackPeriod}와 같다(ROUND/WEEKLY/MONTHLY). AI 결과의
  *               {@code ai.dto.Period}를 {@link #fromAiPeriod}로 변환해 담는다.
  * @param wrongTypeStats 이미 {@code PeriodStats.wrongTypeCounts}가 verdict name을 키로 쓰므로 그대로 통과.
- * @param studyRecommend ROUND는 null(명세대로 예습 추천 없음).
+ * @param aiSummary 풀이 기록이 없거나 AI 호출이 실패하면 null(통계는 그대로 내려간다).
+ * @param studyRecommend ROUND는 null(명세대로 예습 추천 없음), AI 총평이 없을 때도 null.
  */
 public record PeriodFeedbackResponse(
         FeedbackPeriod period,
@@ -27,12 +28,12 @@ public record PeriodFeedbackResponse(
 
     public static PeriodFeedbackResponse from(PeriodFeedbackResult result) {
         return new PeriodFeedbackResponse(
-                fromAiPeriod(result.feedback().period()),
+                result.period(),
                 toStringKeyMap(result.stats().languageCounts()),
                 toStringKeyMap(result.stats().difficultyCounts()),
                 result.stats().wrongTypeCounts(),
-                result.feedback().summary(),
-                result.feedback().studyRecommend());
+                result.hasSummary() ? result.feedback().summary() : null,
+                result.hasSummary() ? result.feedback().studyRecommend() : null);
     }
 
     /**
