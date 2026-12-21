@@ -234,4 +234,11 @@ class RankingQueryServiceTest {
         // 최신 라운드 id, 현재 스냅샷(join fetch user), 직전 라운드 id, 직전 순위 Map, solvedCount group by = 5
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(5);
     }
+
+    @Test
+    void 스냅샷이_없으면_모든_기간에서_빈_목록을_돌려준다() {
+        assertThat(rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL)).isEmpty();
+        assertThat(rankingQueryService.getRanking(PeriodType.WEEKLY, ScopeType.SCHOOL)).isEmpty();
+        assertThat(rankingQueryService.getRanking(PeriodType.MONTHLY, ScopeType.SCHOOL)).isEmpty();
+    }
 }

@@ -327,6 +327,33 @@ class SubmissionRepositoryTest {
         assertThat(stats.getAttemptedUserCount()).isEqualTo(2);
     }
 
+    @Test
+    void 배치_통계는_문제별로_단건_통계와_같고_제출없는_문제는_행이_없다() {
+        User solver = persistUser();
+        User failer = persistUser(1002L, "failer@gsm.hs.kr");
+        Problem p1 = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem p2 = persistProblem(Language.JAVA, Difficulty.EASY);
+        Problem noSubmission = persistProblem(Language.JAVA, Difficulty.EASY);
+        persistSubmission(solver, p1, Language.JAVA, Verdict.WA, PERIOD_START.plusHours(1));
+        persistSubmission(solver, p1, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(2));
+        persistSubmission(failer, p1, Language.JAVA, Verdict.TLE, PERIOD_START.plusHours(3));
+        persistSubmission(failer, p1, Language.JAVA, Verdict.PENDING, PERIOD_START.plusHours(4));   // 제외
+        persistSubmission(failer, p2, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(5));
+
+        var rows = submissionRepository.aggregateStatsByProblemIds(
+                java.util.List.of(p1.getId(), p2.getId(), noSubmission.getId()));
+
+        assertThat(rows).extracting(SubmissionRepository.ProblemSubmissionStatsRow::getProblemId)
+                .containsExactlyInAnyOrder(p1.getId(), p2.getId());
+        for (var row : rows) {
+            SubmissionRepository.ProblemSubmissionStats single =
+                    submissionRepository.aggregateStatsByProblemId(row.getProblemId());
+            assertThat(row.getSubmissionCount()).isEqualTo(single.getSubmissionCount());
+            assertThat(row.getAcceptedUserCount()).isEqualTo(single.getAcceptedUserCount());
+            assertThat(row.getAttemptedUserCount()).isEqualTo(single.getAttemptedUserCount());
+        }
+    }
+
     // ── 난이도별 최고 점수 / 오답 노트 ─────────────────────────────────────────────
 
     /** 실제 서비스(SubmissionService.persist)처럼 이전 제출의 is_latest를 내린 뒤 저장한다. */

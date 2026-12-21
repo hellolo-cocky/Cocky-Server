@@ -39,6 +39,18 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             @Param("difficulty") Difficulty difficulty, @Param("keyword") String keyword, Pageable pageable);
 
     /**
+     * 정답률 정렬용 — 필터는 {@link #searchOpenOrderByLatest}와 같고 페이징 없이 전부(최신순) 가져온다.
+     * 정답률은 submission 집계라 DB 정렬 대신 서비스가 배치 집계로 정렬·페이징한다.
+     */
+    @Query("select p from Problem p where p.round.openAt <= :now "
+            + "and (:language is null or p.language = :language) "
+            + "and (:difficulty is null or p.difficulty = :difficulty) "
+            + "and (:keyword is null or p.title like concat('%', :keyword, '%')) "
+            + "order by p.createdAt desc")
+    List<Problem> searchOpenAll(@Param("now") LocalDateTime now, @Param("language") Language language,
+            @Param("difficulty") Difficulty difficulty, @Param("keyword") String keyword);
+
+    /**
      * 공개된 회차의 문제를 난이도 순(EASY→NORMAL→HARD)으로 조회. difficulty는
      * EnumType.STRING으로 저장되어 알파벳순(EASY, HARD, NORMAL)과 ordinal 순서가 달라
      * CASE 식으로 순서값을 직접 매겨 정렬한다.

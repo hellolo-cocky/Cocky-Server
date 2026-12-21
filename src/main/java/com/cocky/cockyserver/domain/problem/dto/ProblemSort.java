@@ -3,5 +3,18 @@ package com.cocky.cockyserver.domain.problem.dto;
 public enum ProblemSort {
     LATEST,
     POPULAR,
-    DIFFICULTY
+    DIFFICULTY,
+    /** 정답률 오름차순. 제출 0건(정답률 null) 문제는 맨 뒤. */
+    ACCURACY_ASC,
+    /** 정답률 내림차순. 제출 0건(정답률 null) 문제는 맨 뒤. */
+    ACCURACY_DESC;
+
+    /**
+     * 대소문자를 무시하고 enum 이름("accuracy_asc")과 Spring 정렬 표기("accuracy,asc")를 모두 받는다.
+     * 알 수 없는 값은 IllegalArgumentException(→ 400 INVALID_REQUEST).
+     */
+    public static ProblemSort parse(String value) {
+        String normalized = value.strip().toUpperCase().replaceAll("\s*,\s*", "_");
+        return valueOf(normalized);
+    }
 }

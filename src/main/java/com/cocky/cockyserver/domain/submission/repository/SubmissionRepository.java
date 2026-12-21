@@ -7,6 +7,7 @@ import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -189,6 +190,23 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
         Long getSubmissionCount();
         Long getAcceptedUserCount();
         Long getAttemptedUserCount();
+    }
+
+    /**
+     * {@link #aggregateStatsByProblemId}와 같은 기준(PENDING 제외, 유저 기준 정답률)을 여러 문제에 대해
+     * 한 번에 집계한다(N+1 방지). 제출이 0건인 문제는 행이 없다 — 호출 측이 0으로 취급한다.
+     */
+    @Query("select s.problem.id as problemId, count(s) as submissionCount, "
+            + "count(distinct case when s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
+            + "then s.user.id end) as acceptedUserCount, "
+            + "count(distinct s.user.id) as attemptedUserCount "
+            + "from Submission s where s.problem.id in :problemIds "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
+            + "group by s.problem.id")
+    List<ProblemSubmissionStatsRow> aggregateStatsByProblemIds(@Param("problemIds") Collection<Long> problemIds);
+
+    interface ProblemSubmissionStatsRow extends ProblemSubmissionStats {
+        Long getProblemId();
     }
 
     /**
