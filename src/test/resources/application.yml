@@ -1,0 +1,31 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;MODE=MySQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+  flyway:
+    enabled: false
+
+# 이 파일은 테스트 클래스패스에서 main의 application.yml을 '대체'한다(병합 아님).
+# main에 ai.* 블록이 있어도 여기 없으면 테스트에선 사라진다 — 필요한 키는 여기 다시 선언.
+ai:
+  executor: demo
+
+jwt:
+  secret-key: test-only-jwt-secret-key-not-for-production-use-1234567890
+  access-expiration: 3600000
+  refresh-expiration: 1209600000
+
+datagsm:
+  authorization-base-url: https://oauth.authorization.datagsm.kr
+  resource-base-url: https://oauth.resource.datagsm.kr
+  client-id: ""
+  client-secret: ""
+  redirect-uri: ""
+
+auth:
+  admin-emails: ""

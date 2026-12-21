@@ -22,6 +22,14 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
     implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    implementation 'org.springframework.boot:spring-boot-starter-security'
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'
+    implementation 'org.flywaydb:flyway-mysql'
+    implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.1.0'
+    implementation 'io.jsonwebtoken:jjwt-api:0.13.0'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.13.0'
+    runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
     compileOnly 'org.projectlombok:lombok'
     runtimeOnly 'com.mysql:mysql-connector-j'
     annotationProcessor 'org.projectlombok:lombok'
@@ -31,8 +39,49 @@ dependencies {
     testCompileOnly 'org.projectlombok:lombok'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testAnnotationProcessor 'org.projectlombok:lombok'
+    testRuntimeOnly 'com.h2database:h2'
 }
 
 tasks.named('test') {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        // judge0-it: 실제 Judge0 인스턴스가 떠 있어야 하는 수동 검증용 태그.
+        // 평소 ./gradlew test(CI 포함)에서는 제외하고, 필요할 때만
+        // ./gradlew test --tests "*Judge0AdapterIT" -PincludeJudge0IT 로 직접 돌린다.
+        if (!project.hasProperty('includeJudge0IT')) {
+            excludeTags 'judge0-it'
+        }
+    }
+}
+
+tasks.named('bootRun') {
+    def envFile = rootProject.file('.env')
+    if (envFile.exists()) {
+        def injectedCount = 0
+        envFile.eachLine { rawLine ->
+            def line = rawLine.trim()
+            if (line.isEmpty() || line.startsWith('#')) {
+                return
+            }
+            def separatorIndex = line.indexOf('=')
+            if (separatorIndex <= 0) {
+                return
+            }
+            def key = line.substring(0, separatorIndex).trim()
+            def value = line.substring(separatorIndex + 1).trim()
+            if (value.length() >= 2
+                    && ((value.startsWith('"') && value.endsWith('"'))
+                    || (value.startsWith("'") && value.endsWith("'")))) {
+                value = value.substring(1, value.length() - 1)
+            }
+            environment(key, value)
+            injectedCount++
+        }
+        doFirst {
+            logger.lifecycle(".env 로드됨: ${injectedCount}개 환경변수 주입됨 (${envFile.name})")
+        }
+    } else {
+        doFirst {
+            logger.lifecycle(".env 파일 없음 — 환경변수 주입 스킵")
+        }
+    }
 }
