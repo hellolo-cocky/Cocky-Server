@@ -120,7 +120,6 @@ class ProblemGeneratorStatementFormatTest {
     @Test
     void 유사도_검사는_AI가_쓴_예제_섹션을_제거한_지문으로_한다() {
         // 과거 지문과 본문이 같고 AI가 예제 섹션만 덧붙인 경우 — 예제를 지우고 비교하므로 중복이어야 한다.
-        String past = BODY + "\n\n## 예제 입력 1\n99 99\n\n## 예제 출력 1\n198";
         FixedClient client = new FixedClient(props, json(BODY + "\n\n## 예제 입력 1\n```\n1 2\n```", TWO_EXAMPLES));
 
         GenerationItem item = generateOne(client, List.of(BODY));
