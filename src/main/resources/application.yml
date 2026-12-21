@@ -75,6 +75,8 @@ ai:
   openai:
     api-key: ${OPENAI_API_KEY:}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    # false면 chatJson이 response_format을 보내지 않고 system 메시지에 JSON-only 지시를 붙인다(Claude 호환 엔드포인트용).
+    json-mode: ${OPENAI_JSON_MODE:true}
     timeout-ms: 60000
   models:
     generation: ${OPENAI_MODEL_GENERATION:gpt-5.4-mini}
