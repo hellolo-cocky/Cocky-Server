@@ -16,6 +16,7 @@ import com.cocky.cockyserver.ai.exec.DemoExecutor;
 import com.cocky.cockyserver.ai.port.CodeExecutor;
 import com.cocky.cockyserver.ai.port.ProblemGenerator;
 import com.cocky.cockyserver.ai.prompt.PromptTemplates;
+import com.cocky.cockyserver.ai.prompt.StatementFormat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
@@ -263,6 +264,11 @@ public class ProblemGeneratorService implements ProblemGenerator {
             String answerCode = root.path("answerCode").asText("");
             if (statement.isBlank() || answerCode.isBlank()) {
                 throw new IllegalStateException("생성 JSON 필수 필드 누락");
+            }
+            List<String> missingSections = StatementFormat.missingSections(statement);
+            if (!missingSections.isEmpty()) {
+                // 재시도 시 직전 실패 사유로 프롬프트에 붙어 모델이 제목을 채워 다시 생성한다.
+                throw new IllegalStateException("지문 형식 누락 — 필수 제목 없음: " + missingSections);
             }
             List<ExampleIo> examples = new ArrayList<>();
             for (JsonNode ex : root.path("examples")) {
