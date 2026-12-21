@@ -7,6 +7,8 @@ import com.cocky.cockyserver.domain.auth.exception.OAuthServerException;
 import com.cocky.cockyserver.domain.auth.exception.RefreshTokenExpiredException;
 import com.cocky.cockyserver.domain.auth.exception.RefreshTokenInvalidException;
 import com.cocky.cockyserver.domain.auth.exception.SignupNotAllowedException;
+import com.cocky.cockyserver.domain.post.exception.PostForbiddenException;
+import com.cocky.cockyserver.domain.post.exception.PostNotFoundException;
 import com.cocky.cockyserver.domain.problem.exception.ProblemNotFoundException;
 import com.cocky.cockyserver.domain.ranking.exception.RankingNotFoundException;
 import com.cocky.cockyserver.domain.ranking.exception.UnsupportedRankingCombinationException;
@@ -196,5 +198,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleTopicNotFound(TopicNotFoundException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND)
                 .body(new ErrorResponse("TOPIC_NOT_FOUND", e.getMessage()));
+    }
+
+    @ExceptionHandler(PostNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handlePostNotFound(PostNotFoundException e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(new ErrorResponse("POST_NOT_FOUND", e.getMessage()));
+    }
+
+    @ExceptionHandler(PostForbiddenException.class)
+    public ResponseEntity<ErrorResponse> handlePostForbidden(PostForbiddenException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse("POST_FORBIDDEN", e.getMessage()));
     }
 }
