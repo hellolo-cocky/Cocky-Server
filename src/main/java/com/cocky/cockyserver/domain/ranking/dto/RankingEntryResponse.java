@@ -26,10 +26,14 @@ public record RankingEntryResponse(Integer rank, Long userId, String nickname, B
      * isAnonymousDefault=true인데 anonymousNickname이 null인 상태는 정상 경로에서 발생하지 않는다.)
      */
     public static RankingEntryResponse from(RankingSnapshot snapshot, Integer previousRank, long solvedCount) {
-        User user = snapshot.getUser();
+        return of(snapshot.getUser(), snapshot.getRank(), snapshot.getScore(), previousRank, solvedCount);
+    }
+
+    /** 스냅샷 없이 집계 결과만 있는 진행 중 기간(실시간 랭킹)용. 이름·익명·rankChange 규칙은 {@link #from}과 같다. */
+    public static RankingEntryResponse of(User user, int rank, BigDecimal score, Integer previousRank,
+                                          long solvedCount) {
         String nickname = user.isAnonymousDefault() ? user.getAnonymousNickname() : user.getName();
-        Integer rankChange = previousRank == null ? null : previousRank - snapshot.getRank();
-        return new RankingEntryResponse(snapshot.getRank(), user.getId(), nickname, snapshot.getScore(),
-                rankChange, solvedCount);
+        Integer rankChange = previousRank == null ? null : previousRank - rank;
+        return new RankingEntryResponse(rank, user.getId(), nickname, score, rankChange, solvedCount);
     }
 }
