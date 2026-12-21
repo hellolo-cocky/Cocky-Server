@@ -25,7 +25,11 @@ public class OpenAiClient {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiClient.class);
 
+    /** system 메시지 끝에 붙이는 JSON-only 지시. json-mode=false(response_format 미전송)일 때 chatJson에서만 쓴다. */
+    static final String JSON_ONLY_INSTRUCTION = "반드시 JSON 객체 하나만 출력하고 코드블록이나 설명은 붙이지 말 것";
+
     private final RestClient restClient;
+    private final boolean jsonMode;
 
     /**
      * classic Jackson2 {@code ObjectMapper}({@link com.cocky.cockyserver.global.config.JacksonConfig})를
@@ -49,6 +53,7 @@ public class OpenAiClient {
      */
     public OpenAiClient(AiProperties props, ObjectMapper objectMapper, long timeoutMs) {
         AiProperties.OpenAi cfg = props.openai();
+        this.jsonMode = cfg.jsonMode();
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(timeoutMs));
         factory.setReadTimeout(Duration.ofMillis(timeoutMs));
@@ -66,13 +71,15 @@ public class OpenAiClient {
 
     /**
      * 재시도해도 소용없는 오류인지 판별한다.
-     * 401(키 오류)과 429 중 insufficient_quota/credit_balance_exhausted(크레딧 소진)만 재시도 불가.
+     * 401·403(키 오류·권한 없음)과 429 중 insufficient_quota/credit_balance_exhausted(크레딧 소진)만
+     * 재시도 불가. 400은 재시도 가능으로 둔다 — 문제 생성이 재시도 불가 오류를 만나면 남은 조합 전체를
+     * 건너뛰므로, 요청 하나가 400을 받았다고 그날 회차 전체가 실패하지 않게 한다.
      * 일반 429(rate limit)·5xx·타임아웃은 재시도 가능.
      */
     static boolean isRetryable(RestClientException e) {
         if (e instanceof RestClientResponseException re) {
             int status = re.getStatusCode().value();
-            if (status == 401) {
+            if (status == 401 || status == 403) {
                 return false;
             }
             if (status == 429) {
@@ -83,9 +90,30 @@ public class OpenAiClient {
         return true;
     }
 
-    /** JSON 객체 응답 강제(문제 생성 등 구조화 출력용). content(JSON 문자열) 반환. */
+    /**
+     * JSON 객체 응답 강제(문제 생성 등 구조화 출력용). content(JSON 문자열) 반환.
+     * json-mode=true면 response_format(json_object)을 보내고, false면 보내지 않고 system 메시지 끝에
+     * JSON-only 지시를 붙인다. 어느 쪽이든 응답의 코드블록·앞뒤 설명은 {@link #extractJsonObject}로 걷어낸다.
+     */
     public String chatJson(String model, String systemPrompt, String userPrompt) {
-        return chat(model, systemPrompt, userPrompt, true);
+        String system = jsonMode ? systemPrompt : systemPrompt + "\n" + JSON_ONLY_INSTRUCTION;
+        return extractJsonObject(chat(model, system, userPrompt, jsonMode));
+    }
+
+    /**
+     * ```json ... ``` 코드블록 감싸기나 앞뒤 설명이 붙은 응답에서 첫 '{'부터 마지막 '}'까지만 잘라낸다.
+     * 중괄호가 없거나 순서가 맞지 않으면 원문을 그대로 돌려줘 호출부의 파싱 실패 처리에 맡긴다.
+     */
+    static String extractJsonObject(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        int start = raw.indexOf('{');
+        int end = raw.lastIndexOf('}');
+        if (start < 0 || end <= start) {
+            return raw;
+        }
+        return raw.substring(start, end + 1);
     }
 
     /** 자유 텍스트 응답(총평·닉네임 등). */
@@ -93,14 +121,14 @@ public class OpenAiClient {
         return chat(model, systemPrompt, userPrompt, false);
     }
 
-    private String chat(String model, String systemPrompt, String userPrompt, boolean jsonMode) {
+    private String chat(String model, String systemPrompt, String userPrompt, boolean sendResponseFormat) {
         Map<String, Object> body = new java.util.HashMap<>();
         body.put("model", model);
         body.put("messages", List.of(
                 Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", userPrompt)
         ));
-        if (jsonMode) {
+        if (sendResponseFormat) {
             body.put("response_format", Map.of("type", "json_object"));
         }
 

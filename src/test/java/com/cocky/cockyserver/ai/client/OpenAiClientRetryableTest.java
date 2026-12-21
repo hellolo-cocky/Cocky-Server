@@ -38,6 +38,18 @@ class OpenAiClientRetryableTest {
     }
 
     @Test
+    void 권한없음_403은_재시도_불가() {
+        assertFalse(OpenAiClient.isRetryable(client(HttpStatus.FORBIDDEN, "{}")));
+    }
+
+    @Test
+    void 잘못된_요청_400은_원래대로_재시도_가능() {
+        // 400을 재시도 불가로 두면 문제 생성이 남은 조합 전체를 건너뛰어 회차가 통째로 실패할 수 있다.
+        String body = "{\"error\":{\"type\":\"invalid_request_error\"}}";
+        assertTrue(OpenAiClient.isRetryable(client(HttpStatus.BAD_REQUEST, body)));
+    }
+
+    @Test
     void 서버오류_5xx는_재시도_가능() {
         var e = HttpServerErrorException.create(HttpStatus.BAD_GATEWAY, "bad gateway", HttpHeaders.EMPTY,
                 new byte[0], StandardCharsets.UTF_8);

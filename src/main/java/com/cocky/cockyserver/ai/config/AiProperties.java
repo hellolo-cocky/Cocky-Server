@@ -3,6 +3,7 @@ package com.cocky.cockyserver.ai.config;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.bind.ConstructorBinding;
 
 /**
  * AI 모듈 설정 바인딩. 값은 application.yml → 환경변수에서 온다.
@@ -44,7 +45,7 @@ public record AiProperties(
         } else {
             long timeoutMs = validTimeout("ai.openai.timeout-ms", openai.timeoutMs(), DEFAULT_OPENAI_TIMEOUT_MS);
             if (timeoutMs != openai.timeoutMs()) {
-                openai = new OpenAi(openai.apiKey(), openai.baseUrl(), timeoutMs);
+                openai = new OpenAi(openai.apiKey(), openai.baseUrl(), timeoutMs, openai.jsonMode());
             }
         }
         if (models == null) {
@@ -97,7 +98,29 @@ public record AiProperties(
         return maxAttempts;
     }
 
-    public record OpenAi(String apiKey, String baseUrl, long timeoutMs) {
+    /**
+     * jsonMode: chatJson에서 response_format(json_object)을 보낼지 여부(ai.openai.json-mode, 기본 true).
+     * Claude OpenAI 호환 엔드포인트처럼 json_object를 거부하는 곳에서는 false로 두면 response_format을
+     * 보내지 않고 대신 system 메시지에 JSON-only 지시를 붙인다. 미설정(null)은 true(기존 OpenAI 동작).
+     */
+    public record OpenAi(String apiKey, String baseUrl, long timeoutMs, Boolean jsonMode) {
+
+        /**
+         * 생성자가 2개라 Spring 바인딩이 어느 쪽을 쓸지 알 수 있도록 @ConstructorBinding을 명시한다
+         * (없으면 ai.openai.* 전체가 바인딩되지 않아 api-key가 빈 값 → 조용히 데모 모드가 된다).
+         */
+        @ConstructorBinding
+        public OpenAi(String apiKey, String baseUrl, long timeoutMs, Boolean jsonMode) {
+            this.apiKey = apiKey;
+            this.baseUrl = baseUrl;
+            this.timeoutMs = timeoutMs;
+            this.jsonMode = jsonMode == null ? Boolean.TRUE : jsonMode;
+        }
+
+        /** json-mode 기본값(true)을 쓰는 기존 호출부용. */
+        public OpenAi(String apiKey, String baseUrl, long timeoutMs) {
+            this(apiKey, baseUrl, timeoutMs, null);
+        }
     }
 
     public record Models(
