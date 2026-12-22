@@ -60,6 +60,12 @@ public final class PromptTemplates {
     /** lastFailure가 있으면(재시도) 직전 실패 사유를 붙여 모델이 같은 실수를 교정하게 한다. */
     public static String generationUser(GenerationRequest req, Language lang, Difficulty diff,
                                         String lastFailure) {
+        return generationUser(req, lang, diff, lastFailure, List.of());
+    }
+
+    /** seenTitles: 같은 회차에서 이미 만든 제목 — 같은 제목(·거의 같은 제목)을 다시 쓰지 않게 알려준다. */
+    public static String generationUser(GenerationRequest req, Language lang, Difficulty diff,
+                                        String lastFailure, List<String> seenTitles) {
         String pastTypes = req.pastTypes().isEmpty() ? "(없음)" : String.join(", ", req.pastTypes());
         String base = """
                 언어: %s
@@ -70,6 +76,9 @@ public final class PromptTemplates {
                 요구사항: 위 유형과 겹치지 않는 새로운 문제. 난이도에 맞는 복잡도.
                 JSON 스키마로만 응답.
                 """.formatted(lang, diff, req.weeklyTopic(), req.roundSubtype(), pastTypes);
+        if (seenTitles != null && !seenTitles.isEmpty()) {
+            base += "이미 이 회차에 있는 문제 제목(같은 제목·같은 소재 금지): " + String.join(", ", seenTitles) + "\n";
+        }
         if (lastFailure == null || lastFailure.isBlank()) {
             return base;
         }

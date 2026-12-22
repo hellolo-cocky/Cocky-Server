@@ -95,6 +95,20 @@ class HiddenTestGenerationTest {
     }
 
     @Test
+    void 같은_회차에_같은_제목이_있으면_제목_중복으로_재시도_끝에_실패한다() {
+        FixedClient client = new FixedClient(props, json(EXAMPLES,
+                List.of("0 0", "5 5", "100 200", "999999999 1", "7 8"))); // 제목은 항상 "합"
+        var request = new GenerationRequest(List.of(Language.PYTHON), List.of(Difficulty.EASY),
+                "구현", "시뮬레이션", List.of(), List.of()).withExistingTitles(List.of(" 합 "));
+
+        GenerationItem item = new ProblemGeneratorService(client, new FakeExecutor(), new SimilarityChecker(), props)
+                .generate(request).items().get(0);
+
+        assertFalse(item.success());
+        assertTrue(item.failReason().contains("같은 제목"), item.failReason());
+    }
+
+    @Test
     void 출력_첫_줄의_앞_공백은_보존한다() {
         // 별 피라미드처럼 첫 줄이 공백으로 시작하는 문제 — strip()이면 앞 공백이 사라져 정답이 오답 처리된다.
         CodeExecutor padded = new FakeExecutor() {

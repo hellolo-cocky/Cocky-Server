@@ -107,13 +107,12 @@ class ProblemGeneratorStatementFormatTest {
     }
 
     @Test
-    void 난이도_확인은_예제를_붙이기_전_지문으로_한다() {
+    void 결과를_쓰지_않는_난이도_자문_호출은_하지_않는다() {
         FixedClient client = new FixedClient(props, json(BODY, TWO_EXAMPLES));
 
         generateOne(client);
 
-        assertEquals(1, client.difficultyPrompts.size());
-        assertFalse(client.difficultyPrompts.get(0).contains("예제 입력"), client.difficultyPrompts.get(0));
+        assertEquals(0, client.difficultyPrompts.size());
     }
 
     @Test
