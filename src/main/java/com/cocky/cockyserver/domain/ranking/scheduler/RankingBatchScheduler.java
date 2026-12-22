@@ -5,7 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 회차 마감(월~토 23:59:59) 다음날 00:05(화~일)에 TWO_DAY 랭킹 스냅샷 배치를 실행한다. */
+/** 회차 마감(월~토 23:59:59) 다음날 00:05(화~일)에 ROUND 랭킹 스냅샷 배치를 실행한다. */
 @Component
 @RequiredArgsConstructor
 public class RankingBatchScheduler {
@@ -14,6 +14,6 @@ public class RankingBatchScheduler {
 
     @Scheduled(cron = "0 5 0 * * TUE-SUN", zone = "Asia/Seoul")
     public void scheduledRankingSnapshot() {
-        rankingBatchService.generateTwoDaySnapshot();
+        rankingBatchService.generateRoundSnapshot();
     }
 }

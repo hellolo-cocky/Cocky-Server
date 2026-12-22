@@ -34,7 +34,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 전교(SCHOOL) 스코프 랭킹 스냅샷을 세 가지 주기로 생성한다.
  *
  * <ul>
- *   <li>TWO_DAY: 회차 마감(월~토 23:59:59) 다음날 00:05에 직전 마감 라운드(9문제) 점수만 집계
+ *   <li>ROUND: 회차 마감(월~토 23:59:59) 다음날 00:05에 직전 마감 라운드(9문제) 점수만 집계
  *   <li>WEEKLY: 일요일 00:05에 그 주(월~토) 라운드들 점수 합산 집계
  *   <li>MONTHLY: 매월 1일 00:05에 지난달 라운드들 점수 합산 집계
  * </ul>
@@ -67,8 +67,8 @@ public class RankingBatchService {
         this.transaction = new TransactionTemplate(transactionManager);
     }
 
-    public RankingSnapshotResult generateTwoDaySnapshot() {
-        return runWithConflictRecovery("TWO_DAY", this::doGenerateTwoDaySnapshot);
+    public RankingSnapshotResult generateRoundSnapshot() {
+        return runWithConflictRecovery("ROUND", this::doGenerateRoundSnapshot);
     }
 
     public RankingSnapshotResult generateWeeklySnapshot() {
@@ -100,17 +100,17 @@ public class RankingBatchService {
         }
     }
 
-    private RankingSnapshotResult doGenerateTwoDaySnapshot() {
+    private RankingSnapshotResult doGenerateRoundSnapshot() {
         LocalDateTime now = LocalDateTime.now(clock);
         Round closedRound = roundRepository.findTopClosedRoundWithProblems(now).orElse(null);
         if (closedRound == null) {
-            return RankingSnapshotResult.skipped(PeriodType.TWO_DAY, BATCH_SCOPE_TYPE, null, "NO_CLOSED_ROUND");
+            return RankingSnapshotResult.skipped(PeriodType.ROUND, BATCH_SCOPE_TYPE, null, "NO_CLOSED_ROUND");
         }
 
         if (rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndRoundId(
-                PeriodType.TWO_DAY, BATCH_SCOPE_TYPE, closedRound.getId())) {
+                PeriodType.ROUND, BATCH_SCOPE_TYPE, closedRound.getId())) {
             return RankingSnapshotResult.skipped(
-                    PeriodType.TWO_DAY, BATCH_SCOPE_TYPE, closedRound.getId(), "ALREADY_GENERATED");
+                    PeriodType.ROUND, BATCH_SCOPE_TYPE, closedRound.getId(), "ALREADY_GENERATED");
         }
 
         List<UserScoreAggregate> aggregates =
@@ -118,7 +118,7 @@ public class RankingBatchService {
         String periodKey = String.valueOf(closedRound.getId());
 
         return buildAndSaveSnapshot(
-                PeriodType.TWO_DAY, BATCH_SCOPE_TYPE, closedRound, null, null, periodKey, aggregates, now);
+                PeriodType.ROUND, BATCH_SCOPE_TYPE, closedRound, null, null, periodKey, aggregates, now);
     }
 
     private RankingSnapshotResult doGenerateWeeklySnapshot() {
@@ -164,7 +164,7 @@ public class RankingBatchService {
 
     /**
      * 표준 경쟁 랭킹(1,2,2,4) 계산 + 저장 공통 로직. round가 null이면 WEEKLY/MONTHLY(기간
-     * 기반) 결과로, round가 있으면 TWO_DAY(라운드 기반) 결과로 응답을 만든다.
+     * 기반) 결과로, round가 있으면 ROUND(라운드 기반) 결과로 응답을 만든다.
      *
      * <p>주의: aggregates는 Repository 쿼리가 이미 (score DESC, userId ASC)로 정렬해서
      * 반환한다고 가정하고 아래에서 순서대로 랭킹을 매긴다. Repository 쿼리 수정 시 이 가정이

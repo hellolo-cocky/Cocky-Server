@@ -3,6 +3,7 @@ package com.cocky.cockyserver.domain.post.service;
 import com.cocky.cockyserver.domain.post.dto.PostCreateRequest;
 import com.cocky.cockyserver.domain.post.dto.PostDetailResponse;
 import com.cocky.cockyserver.domain.post.dto.PostListItemResponse;
+import com.cocky.cockyserver.domain.post.dto.PostUpdateRequest;
 import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.post.entity.Post;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
@@ -49,6 +50,21 @@ public class PostService {
             throw new PostForbiddenException("공지는 관리자만 작성할 수 있습니다.");
         }
         Post post = postRepository.save(new Post(user, request.category(), request.title(), request.content()));
+        return PostDetailResponse.of(post, userId);
+    }
+
+    /** 작성자 본인만 수정할 수 있다. 카테고리를 공지(NOTICE)로 바꾸는 것은 작성과 같이 ADMIN만 가능하다. */
+    @Transactional
+    public PostDetailResponse update(Long userId, Role role, Long postId, PostUpdateRequest request) {
+        Post post = findPost(postId);
+        if (!post.getUser().getId().equals(userId)) {
+            throw new PostForbiddenException("본인이 작성한 글만 수정할 수 있습니다.");
+        }
+        if (request.category() == PostCategory.NOTICE && post.getCategory() != PostCategory.NOTICE
+                && role != Role.ADMIN) {
+            throw new PostForbiddenException("공지는 관리자만 작성할 수 있습니다.");
+        }
+        post.update(request.title(), request.content(), request.category());
         return PostDetailResponse.of(post, userId);
     }
 

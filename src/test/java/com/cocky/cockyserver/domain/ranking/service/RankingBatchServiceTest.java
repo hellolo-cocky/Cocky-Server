@@ -95,7 +95,7 @@ class RankingBatchServiceTest {
     void noClosedRound_skipsWithoutQueryingSubmissions() {
         when(roundRepository.findTopClosedRoundWithProblems(NOW)).thenReturn(Optional.empty());
 
-        RankingSnapshotResult result = rankingBatchService.generateTwoDaySnapshot();
+        RankingSnapshotResult result = rankingBatchService.generateRoundSnapshot();
 
         assertTrue(result.skipped());
         assertEquals("NO_CLOSED_ROUND", result.reason());
@@ -108,10 +108,10 @@ class RankingBatchServiceTest {
         when(roundRepository.findTopClosedRoundWithProblems(NOW))
                 .thenReturn(Optional.of(closedRound()));
         when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndRoundId(
-                PeriodType.TWO_DAY, ScopeType.SCHOOL, CLOSED_ROUND_ID))
+                PeriodType.ROUND, ScopeType.SCHOOL, CLOSED_ROUND_ID))
                 .thenReturn(true);
 
-        RankingSnapshotResult result = rankingBatchService.generateTwoDaySnapshot();
+        RankingSnapshotResult result = rankingBatchService.generateRoundSnapshot();
 
         assertTrue(result.skipped());
         assertEquals("ALREADY_GENERATED", result.reason());
@@ -125,7 +125,7 @@ class RankingBatchServiceTest {
         when(roundRepository.findTopClosedRoundWithProblems(NOW))
                 .thenReturn(Optional.of(closedRound()));
         when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndRoundId(
-                PeriodType.TWO_DAY, ScopeType.SCHOOL, CLOSED_ROUND_ID))
+                PeriodType.ROUND, ScopeType.SCHOOL, CLOSED_ROUND_ID))
                 .thenReturn(false);
 
         List<UserScoreAggregate> aggregates = List.of(
@@ -137,7 +137,7 @@ class RankingBatchServiceTest {
         when(userRepository.findAllById(any()))
                 .thenReturn(List.of(user(1L, "유저1"), user(2L, "유저2"), user(3L, "유저3"), user(4L, "유저4")));
 
-        RankingSnapshotResult result = rankingBatchService.generateTwoDaySnapshot();
+        RankingSnapshotResult result = rankingBatchService.generateRoundSnapshot();
 
         assertTrue(!result.skipped());
         assertEquals(CLOSED_ROUND_ID, result.roundId());
@@ -153,7 +153,7 @@ class RankingBatchServiceTest {
         assertEquals(2, saved.get(2).getRank());
         assertEquals(4, saved.get(3).getRank());
         for (RankingSnapshot snapshot : saved) {
-            assertEquals(PeriodType.TWO_DAY, snapshot.getPeriodType());
+            assertEquals(PeriodType.ROUND, snapshot.getPeriodType());
             assertEquals(ScopeType.SCHOOL, snapshot.getScopeType());
             assertEquals(CLOSED_ROUND_ID, snapshot.getRound().getId());
             assertEquals(String.valueOf(CLOSED_ROUND_ID), snapshot.getPeriodKey());
@@ -168,11 +168,11 @@ class RankingBatchServiceTest {
         when(roundRepository.findTopClosedRoundWithProblems(NOW))
                 .thenReturn(Optional.of(closedRound()));
         when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndRoundId(
-                PeriodType.TWO_DAY, ScopeType.SCHOOL, CLOSED_ROUND_ID))
+                PeriodType.ROUND, ScopeType.SCHOOL, CLOSED_ROUND_ID))
                 .thenReturn(false);
         when(submissionRepository.aggregateLatestScoreByUserForRound(CLOSED_ROUND_ID)).thenReturn(List.of());
 
-        RankingSnapshotResult result = rankingBatchService.generateTwoDaySnapshot();
+        RankingSnapshotResult result = rankingBatchService.generateRoundSnapshot();
 
         assertTrue(!result.skipped());
         assertEquals(0, result.generatedCount());
@@ -186,7 +186,7 @@ class RankingBatchServiceTest {
         when(roundRepository.findTopClosedRoundWithProblems(NOW))
                 .thenReturn(Optional.of(closedRound()));
         when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndRoundId(
-                PeriodType.TWO_DAY, ScopeType.SCHOOL, CLOSED_ROUND_ID))
+                PeriodType.ROUND, ScopeType.SCHOOL, CLOSED_ROUND_ID))
                 .thenReturn(false, true);
         List<UserScoreAggregate> aggregates = List.of(aggregate(1L, "100.00"));
         when(submissionRepository.aggregateLatestScoreByUserForRound(CLOSED_ROUND_ID)).thenReturn(aggregates);
@@ -194,7 +194,7 @@ class RankingBatchServiceTest {
         when(rankingSnapshotRepository.saveAllAndFlush(any()))
                 .thenThrow(new DataIntegrityViolationException("uk_ranking_snapshot_period_scope_key_user"));
 
-        RankingSnapshotResult result = rankingBatchService.generateTwoDaySnapshot();
+        RankingSnapshotResult result = rankingBatchService.generateRoundSnapshot();
 
         assertTrue(result.skipped());
         assertEquals("ALREADY_GENERATED", result.reason());
@@ -207,13 +207,13 @@ class RankingBatchServiceTest {
         when(roundRepository.findTopClosedRoundWithProblems(NOW))
                 .thenReturn(Optional.of(closedRound()));
         when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndRoundId(
-                PeriodType.TWO_DAY, ScopeType.SCHOOL, CLOSED_ROUND_ID))
+                PeriodType.ROUND, ScopeType.SCHOOL, CLOSED_ROUND_ID))
                 .thenReturn(false);
         List<UserScoreAggregate> aggregates = List.of(aggregate(1L, "100.00"), aggregate(2L, "80.00"));
         when(submissionRepository.aggregateLatestScoreByUserForRound(CLOSED_ROUND_ID)).thenReturn(aggregates);
         when(userRepository.findAllById(any())).thenReturn(List.of(user(1L, "유저1")));
 
-        RankingSnapshotResult result = rankingBatchService.generateTwoDaySnapshot();
+        RankingSnapshotResult result = rankingBatchService.generateRoundSnapshot();
 
         assertTrue(!result.skipped());
         assertEquals(1, result.generatedCount());

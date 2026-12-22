@@ -35,7 +35,7 @@ public class RankingSnapshot {
     @JoinColumn(name = "user_id", nullable = false)
     private User user;
 
-    /** TWO_DAY 스냅샷이 집계 대상으로 삼은 마감 라운드. WEEKLY/MONTHLY는 특정 라운드에 묶이지 않으므로 nullable. */
+    /** ROUND 스냅샷이 집계 대상으로 삼은 마감 라운드. WEEKLY/MONTHLY는 특정 라운드에 묶이지 않으므로 nullable. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "round_id")
     private Round round;
@@ -48,16 +48,16 @@ public class RankingSnapshot {
     @Column(name = "scope_type", nullable = false, length = 20)
     private ScopeType scopeType;
 
-    /** WEEKLY/MONTHLY 집계 기간의 시작일. TWO_DAY는 라운드 단위라 nullable. */
+    /** WEEKLY/MONTHLY 집계 기간의 시작일. ROUND는 라운드 단위라 nullable. */
     @Column(name = "period_start")
     private LocalDate periodStart;
 
-    /** WEEKLY/MONTHLY 집계 기간의 종료일. TWO_DAY는 라운드 단위라 nullable. */
+    /** WEEKLY/MONTHLY 집계 기간의 종료일. ROUND는 라운드 단위라 nullable. */
     @Column(name = "period_end")
     private LocalDate periodEnd;
 
     /**
-     * round_id 대신 유니크 제약에 쓰이는 절대 NULL 아닌 식별자. TWO_DAY는 round.getId()
+     * round_id 대신 유니크 제약에 쓰이는 절대 NULL 아닌 식별자. ROUND는 round.getId()
      * 문자열, WEEKLY/MONTHLY는 기간 시작일(월요일/1일)의 ISO 문자열.
      */
     @Column(name = "period_key", nullable = false, length = 20)

@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
  * 랭킹 배치 트리거(스케줄러/관리자 API 공용) 결과. skipped=true면 스냅샷이 생성되지
  * 않은 것이므로(직전 마감 라운드 없음, 이미 생성됨) reason으로 사유를 밝힌다.
  *
- * <p>TWO_DAY는 roundId로, WEEKLY/MONTHLY는 periodStart/periodEnd로 대상 기간을 나타낸다
+ * <p>ROUND는 roundId로, WEEKLY/MONTHLY는 periodStart/periodEnd로 대상 기간을 나타낸다
  * (서로 배타적 — 한쪽이 채워지면 다른 쪽은 null).
  */
 public record RankingSnapshotResult(boolean skipped, String reason, PeriodType periodType, ScopeType scopeType,

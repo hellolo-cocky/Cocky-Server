@@ -69,7 +69,7 @@ class RankingControllerTest {
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 
-        me.perform(get("/api/v1/rankings").param("period", "TWO_DAY").param("scope", "SCHOOL"))
+        me.perform(get("/api/v1/rankings").param("period", "ROUND").param("scope", "SCHOOL"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rankings[0].isMe").value(true))
                 .andExpect(jsonPath("$.rankings[0].userId").value(7))
@@ -89,7 +89,7 @@ class RankingControllerTest {
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
 
-        emptyMockMvc.perform(get("/api/v1/rankings").param("period", "TWO_DAY").param("scope", "SCHOOL"))
+        emptyMockMvc.perform(get("/api/v1/rankings").param("period", "ROUND").param("scope", "SCHOOL"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rankings").isArray())
                 .andExpect(jsonPath("$.rankings").isEmpty());

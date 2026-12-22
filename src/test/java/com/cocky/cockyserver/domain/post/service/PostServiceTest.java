@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.cocky.cockyserver.domain.post.dto.PostCreateRequest;
 import com.cocky.cockyserver.domain.post.dto.PostDetailResponse;
 import com.cocky.cockyserver.domain.post.dto.PostListItemResponse;
+import com.cocky.cockyserver.domain.post.dto.PostUpdateRequest;
 import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.post.entity.Post;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
@@ -159,6 +160,61 @@ class PostServiceTest {
         when(postRepository.findById(10L)).thenReturn(Optional.of(post));
 
         assertThat(postService.getPost(OTHER_ID, 10L).authorName()).isEqualTo("용감한고양이");
+    }
+
+    // --- 수정 ---
+
+    @Test
+    void 작성자는_제목_내용_카테고리를_수정할_수_있고_보내지_않은_값은_유지된다() {
+        Post post = post(10L, user(AUTHOR_ID, "작성자", Role.STUDENT), PostCategory.QUESTION, "제목");
+        when(postRepository.findById(10L)).thenReturn(Optional.of(post));
+
+        PostDetailResponse response = postService.update(AUTHOR_ID, Role.STUDENT, 10L,
+                new PostUpdateRequest("새 제목", null, PostCategory.INFO));
+
+        assertThat(response.title()).isEqualTo("새 제목");
+        assertThat(response.content()).isEqualTo("내용");
+        assertThat(response.category()).isEqualTo(PostCategory.INFO);
+    }
+
+    @Test
+    void 남의_글을_수정하면_POST_FORBIDDEN이다_관리자도_마찬가지다() {
+        Post post = post(10L, user(AUTHOR_ID, "작성자", Role.STUDENT), PostCategory.QUESTION, "제목");
+        when(postRepository.findById(10L)).thenReturn(Optional.of(post));
+
+        assertThatThrownBy(() -> postService.update(OTHER_ID, Role.STUDENT, 10L,
+                new PostUpdateRequest("해킹", null, null))).isInstanceOf(PostForbiddenException.class);
+        assertThatThrownBy(() -> postService.update(ADMIN_ID, Role.ADMIN, 10L,
+                new PostUpdateRequest("해킹", null, null))).isInstanceOf(PostForbiddenException.class);
+        assertThat(post.getTitle()).isEqualTo("제목");
+    }
+
+    @Test
+    void 학생은_카테고리를_공지로_바꿀_수_없다() {
+        Post post = post(10L, user(AUTHOR_ID, "작성자", Role.STUDENT), PostCategory.QUESTION, "제목");
+        when(postRepository.findById(10L)).thenReturn(Optional.of(post));
+
+        assertThatThrownBy(() -> postService.update(AUTHOR_ID, Role.STUDENT, 10L,
+                new PostUpdateRequest(null, null, PostCategory.NOTICE))).isInstanceOf(PostForbiddenException.class);
+        assertThat(post.getCategory()).isEqualTo(PostCategory.QUESTION);
+    }
+
+    @Test
+    void 관리자_작성자는_공지로_바꿀_수_있다() {
+        Post post = post(10L, user(ADMIN_ID, "관리자", Role.ADMIN), PostCategory.INFO, "제목");
+        when(postRepository.findById(10L)).thenReturn(Optional.of(post));
+
+        PostDetailResponse response = postService.update(ADMIN_ID, Role.ADMIN, 10L,
+                new PostUpdateRequest(null, null, PostCategory.NOTICE));
+
+        assertThat(response.category()).isEqualTo(PostCategory.NOTICE);
+    }
+
+    @Test
+    void 공백뿐인_제목이나_내용은_검증에서_거부된다() {
+        assertThat(new PostUpdateRequest(" ", null, null).isTitleValid()).isFalse();
+        assertThat(new PostUpdateRequest(null, "  ", null).isContentValid()).isFalse();
+        assertThat(new PostUpdateRequest(null, null, null).isTitleValid()).isTrue();
     }
 
     // --- 작성 권한 ---

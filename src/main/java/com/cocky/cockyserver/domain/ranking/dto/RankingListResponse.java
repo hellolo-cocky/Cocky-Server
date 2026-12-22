@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * rankings는 기존 필드. 나머지는 어느 기간의 랭킹인지 알려 주는 추가 필드다 — live(진행 중 실시간 집계 여부),
- * roundId/roundDate(TWO_DAY), periodStart/periodEnd(WEEKLY·MONTHLY), calculatedAt(스냅샷 생성 시각, 실시간이면 null).
+ * roundId/roundDate(ROUND), periodStart/periodEnd(WEEKLY·MONTHLY), calculatedAt(스냅샷 생성 시각, 실시간이면 null).
  */
 public record RankingListResponse(List<RankingEntryResponse> rankings, boolean live, Long roundId, LocalDate roundDate,
                                   LocalDate periodStart, LocalDate periodEnd, LocalDateTime calculatedAt) {

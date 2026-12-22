@@ -103,6 +103,6 @@ class ProblemGeneratorFatalErrorTest {
         assertEquals(9, client.calls(), "3조합 × 3회 — 기존 동작 유지");
         assertEquals(3, outcome.items().size());
         assertTrue(outcome.items().stream().allMatch(i -> i.attempts() == 3));
-        assertFalse(outcome.complete());
+        assertFalse(OutcomeTestSupport.complete(outcome));
     }
 }

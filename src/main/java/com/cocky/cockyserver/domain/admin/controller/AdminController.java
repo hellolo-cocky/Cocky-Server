@@ -36,9 +36,9 @@ public class AdminController {
 
     @PostMapping("/scheduler/ranking-snapshot")
     public ResponseEntity<RankingSnapshotResult> triggerRankingSnapshot(
-            @RequestParam(defaultValue = "TWO_DAY") PeriodType period) {
+            @RequestParam(defaultValue = "ROUND") PeriodType period) {
         RankingSnapshotResult result = switch (period) {
-            case TWO_DAY -> rankingBatchService.generateTwoDaySnapshot();
+            case ROUND -> rankingBatchService.generateRoundSnapshot();
             case WEEKLY -> rankingBatchService.generateWeeklySnapshot();
             case MONTHLY -> rankingBatchService.generateMonthlySnapshot();
         };

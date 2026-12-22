@@ -32,8 +32,8 @@ public interface RankingSnapshotRepository extends JpaRepository<RankingSnapshot
             PeriodType periodType, ScopeType scopeType, String periodKey);
 
     /**
-     * WEEKLY/MONTHLY 조회 전용. period_key는 문자열 MAX라 TWO_DAY(round_id 문자열, 자릿수
-     * 가변)에 쓰면 "9" > "10" 처럼 정렬이 어긋난다 — TWO_DAY는 반드시 findLatestRoundId를
+     * WEEKLY/MONTHLY 조회 전용. period_key는 문자열 MAX라 ROUND(round_id 문자열, 자릿수
+     * 가변)에 쓰면 "9" > "10" 처럼 정렬이 어긋난다 — ROUND는 반드시 findLatestRoundId를
      * 쓸 것.
      */
     @Query("select max(r.periodKey) from RankingSnapshot r "
@@ -41,7 +41,7 @@ public interface RankingSnapshotRepository extends JpaRepository<RankingSnapshot
     Optional<String> findLatestPeriodKey(@Param("periodType") PeriodType periodType,
                                           @Param("scopeType") ScopeType scopeType);
 
-    /** TWO_DAY 직전 스냅샷(현재 회차보다 <b>날짜가 앞선</b> 회차 중 가장 최근) 회차 id. */
+    /** ROUND 직전 스냅샷(현재 회차보다 <b>날짜가 앞선</b> 회차 중 가장 최근) 회차 id. */
     @Query("select max(r.round.id) from RankingSnapshot r "
             + "where r.periodType = :periodType and r.scopeType = :scopeType and r.round is not null "
             + "and r.round.roundDate = (select max(x.round.roundDate) from RankingSnapshot x "
@@ -51,7 +51,7 @@ public interface RankingSnapshotRepository extends JpaRepository<RankingSnapshot
                                         @Param("scopeType") ScopeType scopeType,
                                         @Param("roundId") Long roundId);
 
-    /** WEEKLY/MONTHLY 직전 스냅샷의 period_key. findLatestPeriodKey와 같은 이유로 TWO_DAY에는 쓰면 안 된다. */
+    /** WEEKLY/MONTHLY 직전 스냅샷의 period_key. findLatestPeriodKey와 같은 이유로 ROUND에는 쓰면 안 된다. */
     @Query("select max(r.periodKey) from RankingSnapshot r "
             + "where r.periodType = :periodType and r.scopeType = :scopeType and r.periodKey < :periodKey")
     Optional<String> findPreviousPeriodKey(@Param("periodType") PeriodType periodType,
@@ -60,7 +60,7 @@ public interface RankingSnapshotRepository extends JpaRepository<RankingSnapshot
 
     /**
      * 한 스냅샷의 (userId, rank)만 가볍게 가져온다 — rankChange 계산용으로 Map&lt;userId, rank&gt;를 한 번에
-     * 만들기 위함(유저별 조회 N+1 방지). TWO_DAY도 period_key = round_id 문자열이라 그대로 쓸 수 있다.
+     * 만들기 위함(유저별 조회 N+1 방지). ROUND도 period_key = round_id 문자열이라 그대로 쓸 수 있다.
      * (period_type, scope_type, period_key, user_id) 유니크 인덱스(V11)를 탄다.
      */
     @Query("select r.user.id as userId, r.rank as previousRank from RankingSnapshot r "

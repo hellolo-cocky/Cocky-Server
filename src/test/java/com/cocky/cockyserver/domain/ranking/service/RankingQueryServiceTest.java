@@ -112,7 +112,7 @@ class RankingQueryServiceTest {
     }
 
     private void twoDaySnapshot(Round round, User user, int rank) {
-        entityManager.persist(new RankingSnapshot(user, round, PeriodType.TWO_DAY, ScopeType.SCHOOL, null, null,
+        entityManager.persist(new RankingSnapshot(user, round, PeriodType.ROUND, ScopeType.SCHOOL, null, null,
                 String.valueOf(round.getId()), rank, new BigDecimal("10.00"), LocalDateTime.of(2026, 7, 8, 0, 0)));
     }
 
@@ -143,7 +143,7 @@ class RankingQueryServiceTest {
         twoDaySnapshot(latest, d, 4);   // 직전에 없음: null
         flushAndClear();
 
-        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL);
 
         // 기존 정렬(rank 오름차순) 유지
         assertThat(entries).extracting(RankingEntryResponse::userId)
@@ -162,7 +162,7 @@ class RankingQueryServiceTest {
         twoDaySnapshot(latest, b, 2);
         flushAndClear();
 
-        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL);
 
         assertThat(entries).hasSize(2).allSatisfy(e -> assertThat(e.rankChange()).isNull());
     }
@@ -187,7 +187,7 @@ class RankingQueryServiceTest {
         flushAndClear();
 
         Map<Long, RankingEntryResponse> byUser =
-                byUserId(rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL));
+                byUserId(rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL));
 
         assertThat(byUser.get(a.getId()).solvedCount()).isEqualTo(2);
         assertThat(byUser.get(b.getId()).solvedCount()).isZero();   // AC 없음 → 0
@@ -205,7 +205,7 @@ class RankingQueryServiceTest {
         flushAndClear();
 
         Map<Long, RankingEntryResponse> byUser =
-                byUserId(rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL));
+                byUserId(rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL));
 
         assertThat(byUser.get(a.getId()).solvedCount()).isEqualTo(1);
     }
@@ -243,7 +243,7 @@ class RankingQueryServiceTest {
         Statistics statistics = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL);
 
         // 진행 중 회차 조회(없음 → 스냅샷 경로), 최신 라운드 id, 현재 스냅샷(join fetch user), 직전 라운드 id,
         // 직전 순위 Map, solvedCount group by = 6
@@ -259,7 +259,7 @@ class RankingQueryServiceTest {
         twoDaySnapshot(earlier, a, 3);
         flushAndClear();
 
-        RankingView view = rankingQueryService.getRankingView(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        RankingView view = rankingQueryService.getRankingView(PeriodType.ROUND, ScopeType.SCHOOL);
 
         assertThat(view.roundId()).isEqualTo(later.getId());
         assertThat(view.roundDate()).isEqualTo(DAY2);
@@ -273,7 +273,7 @@ class RankingQueryServiceTest {
         twoDaySnapshot(round, a, 1);
         flushAndClear();
 
-        RankingView view = rankingQueryService.getRankingView(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        RankingView view = rankingQueryService.getRankingView(PeriodType.ROUND, ScopeType.SCHOOL);
 
         assertThat(view.live()).isFalse();
         assertThat(view.roundId()).isEqualTo(round.getId());
@@ -296,7 +296,7 @@ class RankingQueryServiceTest {
 
     @Test
     void 스냅샷이_없으면_모든_기간에서_빈_목록을_돌려준다() {
-        assertThat(rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL)).isEmpty();
+        assertThat(rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL)).isEmpty();
         assertThat(rankingQueryService.getRanking(PeriodType.WEEKLY, ScopeType.SCHOOL)).isEmpty();
         assertThat(rankingQueryService.getRanking(PeriodType.MONTHLY, ScopeType.SCHOOL)).isEmpty();
     }

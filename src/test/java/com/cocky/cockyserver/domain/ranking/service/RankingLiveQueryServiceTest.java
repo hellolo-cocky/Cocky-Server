@@ -106,7 +106,7 @@ class RankingLiveQueryServiceTest {
     }
 
     private void twoDaySnapshot(Round round, User user, int rank) {
-        entityManager.persist(new RankingSnapshot(user, round, PeriodType.TWO_DAY, ScopeType.SCHOOL, null, null,
+        entityManager.persist(new RankingSnapshot(user, round, PeriodType.ROUND, ScopeType.SCHOOL, null, null,
                 String.valueOf(round.getId()), rank, new BigDecimal("10.00"), LocalDateTime.of(2026, 12, 23, 0, 0)));
     }
 
@@ -127,7 +127,7 @@ class RankingLiveQueryServiceTest {
         submit(d, p1, Verdict.PENDING, "0.00"); // PENDING은 제외
         flushAndClear();
 
-        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL);
 
         assertThat(entries).extracting(RankingEntryResponse::userId)
                 .containsExactly(a.getId(), b.getId(), c.getId());
@@ -147,7 +147,7 @@ class RankingLiveQueryServiceTest {
         submit(b, p1, Verdict.AC, "10.00");
         flushAndClear();
 
-        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL);
 
         assertThat(entries).extracting(RankingEntryResponse::userId).containsExactly(b.getId(), a.getId());
         assertThat(entries.get(1).score()).isEqualByComparingTo("0.00");
@@ -165,7 +165,7 @@ class RankingLiveQueryServiceTest {
         submit(a, p1, Verdict.WA, "0.00");
         flushAndClear();
 
-        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL);
 
         assertThat(entries).extracting(RankingEntryResponse::userId).containsExactly(b.getId(), a.getId());
         assertThat(entries.get(0).rankChange()).isEqualTo(1);   // 2 → 1
@@ -178,7 +178,7 @@ class RankingLiveQueryServiceTest {
         twoDaySnapshot(closed, a, 1);
         flushAndClear();
 
-        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+        List<RankingEntryResponse> entries = rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL);
 
         assertThat(entries).extracting(RankingEntryResponse::userId).containsExactly(a.getId());
     }
@@ -190,7 +190,7 @@ class RankingLiveQueryServiceTest {
         persistProblem(persistRound(TODAY, true));
         flushAndClear();
 
-        assertThat(rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL)).isEmpty();
+        assertThat(rankingQueryService.getRanking(PeriodType.ROUND, ScopeType.SCHOOL)).isEmpty();
     }
 
     @Test
