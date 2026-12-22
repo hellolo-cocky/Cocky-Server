@@ -84,7 +84,7 @@ class RoundSchedulerServiceTest {
     /** 최초 실행 가정(직전 라운드 없음) — nextTopicOrder=1로 계획을 세우는 공통 스텁. */
     private void stubFreshPlan() {
         when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.empty());
-        when(roundRepository.findTopRoundWithProblems()).thenReturn(Optional.empty());
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.empty());
         when(topicRepository.findByTopicOrder(1)).thenReturn(Optional.of(topic()));
         when(aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc()).thenReturn(List.of());
         when(problemRepository.findTop20ByOrderByCreatedAtDesc()).thenReturn(List.of());
@@ -206,7 +206,7 @@ class RoundSchedulerServiceTest {
         // 리포지토리가 빈 실패 회차를 제외하고 "문제 있는 마지막 회차(topicOrder=3)"를 돌려주는 상황.
         // 빈 회차(topicOrder=4)가 기준이었다면 5가 조회됐을 것 — 4가 조회돼야 토픽이 건너뛰어지지 않은 것.
         when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.empty());
-        when(roundRepository.findTopRoundWithProblems()).thenReturn(Optional.of(
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.of(
                 new Round(new Topic("배열", 3), TARGET_DATE.minusDays(2),
                         TARGET_DATE.minusDays(2).atStartOfDay(), TARGET_DATE.minusDays(2).atTime(23, 59, 59))));
         when(topicRepository.findByTopicOrder(4)).thenReturn(Optional.of(new Topic("구현", 4)));
@@ -320,7 +320,7 @@ class RoundSchedulerServiceTest {
     void explicitSundayDate_isNotSkipped() {
         LocalDate sunday = LocalDate.of(2026, 7, 12);
         when(roundRepository.findByRoundDate(sunday)).thenReturn(Optional.empty());
-        when(roundRepository.findTopRoundWithProblems()).thenReturn(Optional.empty());
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.empty());
         when(topicRepository.findByTopicOrder(1)).thenReturn(Optional.of(topic()));
         when(aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc()).thenReturn(List.of());
         when(problemRepository.findTop20ByOrderByCreatedAtDesc()).thenReturn(List.of());

@@ -37,6 +37,18 @@ public interface RoundRepository extends JpaRepository<Round, Long> {
         return findRoundsWithProblemsOrderByRoundDateDesc(PageRequest.of(0, 1)).stream().findFirst();
     }
 
+    @Query("select r from Round r left join fetch r.topic where r.roundDate < :date and " + HAS_PROBLEMS
+            + " order by r.roundDate desc")
+    List<Round> findRoundsWithProblemsBeforeOrderByRoundDateDesc(@Param("date") LocalDate date, Pageable pageable);
+
+    /**
+     * 대상 날짜보다 앞선 회차 중 가장 최근 것. 새 회차의 주제는 이 회차의 다음 순번이다 —
+     * 회차를 미리 만들어 둔 경우에도 그 뒤 날짜가 기준이 되어 같은 주제가 반복되지 않는다.
+     */
+    default Optional<Round> findTopRoundWithProblemsBefore(LocalDate date) {
+        return findRoundsWithProblemsBeforeOrderByRoundDateDesc(date, PageRequest.of(0, 1)).stream().findFirst();
+    }
+
     /** 랭킹 배치·기간 피드백이 대상으로 삼을 "가장 최근에 마감된" 회차(문제 있는 회차만). */
     default Optional<Round> findTopClosedRoundWithProblems(LocalDateTime now) {
         return findClosedRoundsWithProblemsOrderByCloseAtDesc(now, PageRequest.of(0, 1)).stream().findFirst();
