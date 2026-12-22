@@ -19,19 +19,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * 전교(SCHOOL) 스코프 랭킹 스냅샷을 세 가지 주기로 생성한다.
  *
  * <ul>
- *   <li>TWO_DAY: 회차 마감(화/목/토 23:59) 다음날 00:00에 직전 마감 라운드(9문제) 점수만 집계
+ *   <li>TWO_DAY: 회차 마감(월~토 23:59:59) 다음날 00:05에 직전 마감 라운드(9문제) 점수만 집계
  *   <li>WEEKLY: 일요일 00:00에 그 주(월~토) 라운드들 점수 합산 집계
  *   <li>MONTHLY: 매월 1일 00:00에 지난달 라운드들 점수 합산 집계
  * </ul>
@@ -39,7 +40,6 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>GRADE/CLASS 등 다른 scope_type 배치는 별도 과제로 남겨둔다.
  */
 @Service
-@RequiredArgsConstructor
 public class RankingBatchService {
 
     private static final Logger log = LoggerFactory.getLogger(RankingBatchService.class);
@@ -51,9 +51,54 @@ public class RankingBatchService {
     private final UserRepository userRepository;
     private final RoundRepository roundRepository;
     private final Clock clock;
+    private final TransactionTemplate transaction;
 
-    @Transactional
+    public RankingBatchService(RankingSnapshotRepository rankingSnapshotRepository,
+                               SubmissionRepository submissionRepository, UserRepository userRepository,
+                               RoundRepository roundRepository, Clock clock,
+                               PlatformTransactionManager transactionManager) {
+        this.rankingSnapshotRepository = rankingSnapshotRepository;
+        this.submissionRepository = submissionRepository;
+        this.userRepository = userRepository;
+        this.roundRepository = roundRepository;
+        this.clock = clock;
+        this.transaction = new TransactionTemplate(transactionManager);
+    }
+
     public RankingSnapshotResult generateTwoDaySnapshot() {
+        return runWithConflictRecovery("TWO_DAY", this::doGenerateTwoDaySnapshot);
+    }
+
+    public RankingSnapshotResult generateWeeklySnapshot() {
+        return runWithConflictRecovery("WEEKLY", this::doGenerateWeeklySnapshot);
+    }
+
+    public RankingSnapshotResult generateMonthlySnapshot() {
+        return runWithConflictRecovery("MONTHLY", this::doGenerateMonthlySnapshot);
+    }
+
+    /**
+     * 트랜잭션 안에서 스냅샷을 만든다. 저장 중 DB 제약 위반이 나면 트랜잭션은 이미 롤백 대상이라
+     * 안에서 삼켜 정상 반환하면 UnexpectedRollbackException이 나므로, 트랜잭션 밖에서 잡는다.
+     * 한 번 더 돌려서 이미 저장돼 있으면 ALREADY_GENERATED로 건너뛰고(동시 실행), 그래도 저장이
+     * 안 되면 다른 DB 오류이므로 ERROR 로그를 남기고 실패로 던진다(예: 컬럼 범위 초과).
+     */
+    private RankingSnapshotResult runWithConflictRecovery(String label, Supplier<RankingSnapshotResult> body) {
+        try {
+            return transaction.execute(status -> body.get());
+        } catch (DataIntegrityViolationException first) {
+            log.warn("랭킹 배치({}): 저장 중 제약 위반 — 이미 생성됐는지 확인하려고 한 번 더 시도: {}",
+                    label, first.getMessage());
+            try {
+                return transaction.execute(status -> body.get());
+            } catch (DataIntegrityViolationException second) {
+                log.error("랭킹 배치({}) 저장 실패 — 중복이 아닌 DB 오류", label, second);
+                throw second;
+            }
+        }
+    }
+
+    private RankingSnapshotResult doGenerateTwoDaySnapshot() {
         LocalDateTime now = LocalDateTime.now(clock);
         Round closedRound = roundRepository.findTopClosedRoundWithProblems(now).orElse(null);
         if (closedRound == null) {
@@ -74,8 +119,7 @@ public class RankingBatchService {
                 PeriodType.TWO_DAY, BATCH_SCOPE_TYPE, closedRound, null, null, periodKey, aggregates, now);
     }
 
-    @Transactional
-    public RankingSnapshotResult generateWeeklySnapshot() {
+    private RankingSnapshotResult doGenerateWeeklySnapshot() {
         LocalDateTime now = LocalDateTime.now(clock);
         // 트리거가 일요일 00:00이므로 지난 월요일~토요일이 대상 기간이다.
         LocalDate weekMonday = now.toLocalDate().minusDays(6);
@@ -95,8 +139,7 @@ public class RankingBatchService {
                 PeriodType.WEEKLY, BATCH_SCOPE_TYPE, null, weekMonday, weekSaturday, periodKey, aggregates, now);
     }
 
-    @Transactional
-    public RankingSnapshotResult generateMonthlySnapshot() {
+    private RankingSnapshotResult doGenerateMonthlySnapshot() {
         LocalDateTime now = LocalDateTime.now(clock);
         // 트리거가 매월 1일 00:00이므로 지난달 1일~말일이 대상 기간이다.
         LocalDate lastMonthFirstDay = now.toLocalDate().minusMonths(1).withDayOfMonth(1);
@@ -164,18 +207,7 @@ public class RankingBatchService {
                     user, round, periodType, scopeType, periodStart, periodEnd, periodKey, rank, totalScore, now));
         }
 
-        try {
-            rankingSnapshotRepository.saveAllAndFlush(snapshots);
-        } catch (DataIntegrityViolationException e) {
-            // exists 체크와 실제 저장 사이의 race condition(스케줄러 중복 실행, admin 동시
-            // 트리거)에 대한 최종 방어선 — DB unique 제약(V11) 위반을 감지해 skip으로 흡수한다.
-            log.info("랭킹 배치: periodType={}, periodKey={} 스냅샷 저장 중 유니크 제약 위반 — 동시 실행으로 이미 생성됨",
-                    periodType, periodKey);
-            return roundId != null
-                    ? RankingSnapshotResult.skipped(periodType, scopeType, roundId, "ALREADY_GENERATED")
-                    : RankingSnapshotResult.skippedForPeriod(
-                            periodType, scopeType, periodStart, periodEnd, "ALREADY_GENERATED");
-        }
+        rankingSnapshotRepository.saveAllAndFlush(snapshots);
 
         return roundId != null
                 ? RankingSnapshotResult.completed(periodType, scopeType, roundId, now, snapshots.size())

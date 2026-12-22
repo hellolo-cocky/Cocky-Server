@@ -11,10 +11,14 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    # 요청이 끝날 때까지 DB 연결을 붙잡지 않도록 끈다(채점·AI 호출 중 연결 고갈 방지).
+    # 켜 둔 채로는 SubmissionService의 트랜잭션 분리가 효과가 없다.
+    open-in-view: false
+    # SQL 로그는 로컬에서만: JPA_SHOW_SQL=true
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${JPA_SHOW_SQL:false}
 
   flyway:
     enabled: true
