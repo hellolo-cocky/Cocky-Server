@@ -21,7 +21,7 @@ public class Topic {
     @Column(nullable = false, length = 50)
     private String name;
 
-    @Column(nullable = false, columnDefinition = "TINYINT")
+    @Column(nullable = false, unique = true, columnDefinition = "TINYINT")
     private Integer topicOrder;
 
     public Topic(String name, Integer topicOrder) {
