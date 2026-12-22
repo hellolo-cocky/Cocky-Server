@@ -58,10 +58,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Judge0 동기 채점(wait=true)과 AI 즉시 피드백 호출은 모두 초 단위로 걸릴 수 있어
+ * 동기 채점과 AI 즉시 피드백 호출은 모두 초 단위로 걸릴 수 있어
  * DB 트랜잭션 안에 두지 않는다 — 커넥션을 물고 외부 API를 기다리면 마감 직전 동시
  * 제출이 몰릴 때 커넥션 풀이 고갈된다. 그래서 검증/조회(짧은 읽기 트랜잭션) →
- * Judge0 채점(트랜잭션 밖) → AI 즉시 피드백(트랜잭션 밖) → is_latest 갱신·저장·
+ * 채점(트랜잭션 밖) → AI 즉시 피드백(트랜잭션 밖) → is_latest 갱신·저장·
  * 피드백 반영(짧은 쓰기 트랜잭션) 순으로 쪼갠다.
  *
  * <p>같은 클래스의 메서드를 {@code @Transactional}로만 나누면 self-invocation 때문에
@@ -131,7 +131,7 @@ public class SubmissionService {
     }
 
     /**
-     * AI 즉시 피드백 호출. Judge0와 같은 이유로 트랜잭션 밖에서 수행 —
+     * AI 즉시 피드백 호출. 채점과 같은 이유로 트랜잭션 밖에서 수행 —
      * 외부 API 대기 중 DB 커넥션을 물고 있지 않는다. 모듈 내부 재시도가
      * 소진되어 {@link InstantFeedbackFailedException}이 나면 null로 흡수하고
      * 채점 결과 저장 자체는 막지 않는다.

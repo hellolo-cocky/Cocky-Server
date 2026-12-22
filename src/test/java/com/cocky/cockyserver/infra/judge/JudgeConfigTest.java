@@ -3,7 +3,6 @@ package com.cocky.cockyserver.infra.judge;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
-import com.cocky.cockyserver.infra.judge0.Judge0Adapter;
 import com.cocky.cockyserver.infra.runner.RunnerJudgeAdapter;
 import com.cocky.cockyserver.infra.stub.StubJudgeService;
 import org.junit.jupiter.api.Test;
@@ -35,30 +34,6 @@ class JudgeConfigTest {
     }
 
     @Test
-    void engine_judge0이고_url이_있으면_Judge0Adapter가_주입된다() {
-        contextRunner.withPropertyValues("judge.engine=judge0", "judge0.url=http://localhost:2358")
-                .run(context -> {
-                    assertThat(context).hasNotFailed();
-                    assertThat(context.getBean(JudgeService.class)).isInstanceOf(Judge0Adapter.class);
-                });
-    }
-
-    @Test
-    void engine_judge0이어도_url이_비어있으면_Stub으로_폴백한다() {
-        contextRunner.withPropertyValues("judge.engine=judge0", "judge0.url=").run(context -> {
-            assertThat(context).hasNotFailed();
-            assertThat(context.getBean(JudgeService.class)).isInstanceOf(StubJudgeService.class);
-        });
-    }
-
-    @Test
-    void engine_stub이면_judge0_url이_있어도_Stub이다() {
-        contextRunner.withPropertyValues("judge.engine=stub", "judge0.url=http://localhost:2358")
-                .run(context -> assertThat(context.getBean(JudgeService.class))
-                        .isInstanceOf(StubJudgeService.class));
-    }
-
-    @Test
     void engine_runner이고_url_token이_있으면_RunnerJudgeAdapter가_주입된다() {
         contextRunner.withPropertyValues(
                         "judge.engine=runner", "runner.url=http://localhost:8081", "runner.token=t")
@@ -85,6 +60,11 @@ class JudgeConfigTest {
     }
 
     @Test
+    void judge0은_더이상_지원하지_않아_기동_실패한다() {
+        contextRunner.withPropertyValues("judge.engine=judge0").run(context -> assertThat(context).hasFailed());
+    }
+
+    @Test
     void 알_수_없는_engine_값이면_기동_실패한다() {
         contextRunner.withPropertyValues("judge.engine=docker").run(context -> assertThat(context).hasFailed());
     }
@@ -94,7 +74,7 @@ class JudgeConfigTest {
         contextRunner.withPropertyValues("spring.profiles.active=prod").run(context -> {
             assertThat(context).hasFailed();
             assertThat(context.getStartupFailure()).hasRootCauseMessage(
-                    "prod 환경에서는 JUDGE_ENGINE을 runner 또는 judge0로 설정해야 합니다 (현재: stub 또는 미설정 — stub 불가).");
+                    "prod 환경에서는 JUDGE_ENGINE을 runner로 설정해야 합니다 (현재: stub 또는 미설정 — stub 불가).");
         });
     }
 
@@ -102,23 +82,6 @@ class JudgeConfigTest {
     void prod에서_engine_stub이면_기동_실패한다() {
         contextRunner.withPropertyValues("spring.profiles.active=prod", "judge.engine=stub")
                 .run(context -> assertThat(context).hasFailed());
-    }
-
-    @Test
-    void prod에서_judge0인데_url이_비면_기동_실패한다() {
-        contextRunner.withPropertyValues("spring.profiles.active=prod", "judge.engine=judge0", "judge0.url=")
-                .run(context -> {
-                    assertThat(context).hasFailed();
-                    assertThat(context.getStartupFailure()).hasRootCauseMessage(
-                            "prod 환경에서 judge.engine=judge0이면 JUDGE0_URL을 설정해야 합니다 (stub 폴백 불가).");
-                });
-    }
-
-    @Test
-    void prod에서_judge0과_url이_있으면_정상_기동한다() {
-        contextRunner.withPropertyValues(
-                        "spring.profiles.active=prod", "judge.engine=judge0", "judge0.url=http://localhost:2358")
-                .run(context -> assertThat(context.getBean(JudgeService.class)).isInstanceOf(Judge0Adapter.class));
     }
 
     @Test
@@ -137,8 +100,6 @@ class JudgeConfigTest {
                         "judge.engine=runner", "runner.url=http://localhost:8081", "runner.token=t")
                 .run(context -> {
                     assertThat(context.getBeanFactory().containsSingleton("stubJudgeService")).isFalse();
-                    assertThat(context.getBeanFactory().containsSingleton("judge0Adapter")).isFalse();
-                    assertThat(context.getBeanFactory().containsSingleton("judge0Client")).isFalse();
                 });
     }
 }
