@@ -48,4 +48,16 @@ class AiWiringTest {
                     assertInstanceOf(ProblemGeneratorService.class, ctx.getBean(ProblemGenerator.class));
                 });
     }
+
+    @Test
+    void prod에서_키가_없으면_기동_실패() {
+        runner.withPropertyValues("ai.openai.api-key=", "spring.profiles.active=prod")
+                .run(ctx -> org.junit.jupiter.api.Assertions.assertTrue(ctx.getStartupFailure() != null));
+    }
+
+    @Test
+    void prod에서_키가_있으면_기동된다() {
+        runner.withPropertyValues("ai.openai.api-key=sk-test-not-real", "spring.profiles.active=prod")
+                .run(ctx -> assertNotNull(ctx.getBean(ProblemGenerator.class)));
+    }
 }

@@ -22,6 +22,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 
 /**
  * AI 포트 빈 구성. 키가 있으면 실구현, 없으면 데모 구현으로 자동 주입.
@@ -91,8 +93,19 @@ public class AiConfig {
 
     @Bean
     @ConditionalOnExpression(DEMO)
-    public ProblemGenerator demoProblemGenerator() {
-        log.info("AI 모듈: 데모 모드(키 없음) — 문제 생성");
+    public ProblemGenerator demoProblemGenerator(Environment environment) {
+        // 데모 구현 4개는 같은 조건(DEMO)으로 함께 켜지므로, 확인은 대표로 여기서 한 번만 한다.
+        if (environment.acceptsProfiles(Profiles.of("prod"))) {
+            throw new IllegalStateException(
+                    "prod 환경에서는 OPENAI_API_KEY를 설정해야 합니다 (데모 AI로 기동 불가).");
+        }
+        log.warn("""
+
+                ==========================================================
+                 AI 모듈: 데모 모드 (OPENAI_API_KEY 미설정)
+                 - 즉시 피드백은 정답이면 가산점 만점, 문제 생성은 에코 문제
+                 - 운영에서는 사용하면 안 됩니다 (prod 프로필이면 기동 실패)
+                ==========================================================""");
         return new DemoProblemGenerator();
     }
 
