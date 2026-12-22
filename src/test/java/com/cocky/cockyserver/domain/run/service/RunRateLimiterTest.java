@@ -66,6 +66,32 @@ class RunRateLimiterTest {
     }
 
     @Test
+    void refund하면_run_호출_1건이_되돌려져_다시_실행할_수_있다() {
+        limiter.check(1L);
+        limiter.check(1L);
+
+        limiter.refund(1L);
+
+        assertThatCode(() -> limiter.check(1L)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void refund는_제출_한도에_영향을_주지_않는다() {
+        RunRateLimiter submitLimiter = new RunRateLimiter(new RunProperties(2, 2), clock);
+        submitLimiter.checkSubmit(1L);
+        submitLimiter.checkSubmit(1L);
+
+        submitLimiter.refund(1L);
+
+        assertThatThrownBy(() -> submitLimiter.checkSubmit(1L)).isInstanceOf(RunRateLimitExceededException.class);
+    }
+
+    @Test
+    void 기록이_없을_때_refund는_아무_일도_없다() {
+        assertThatCode(() -> limiter.refund(9L)).doesNotThrowAnyException();
+    }
+
+    @Test
     void 거절된_호출은_기록되지_않는다() {
         limiter.check(1L);
         limiter.check(1L);

@@ -33,7 +33,12 @@ public class RunService {
             return judgeService.run(new RunRequest(request.language(), request.code(), stdin));
         } catch (UnsupportedOperationException e) {
             // 현재 엔진(예: judge0)이 /run을 지원하지 않는 설정 문제 — 클라이언트 잘못이 아니라 502로 알린다.
+            rateLimiter.refund(userId);
             throw new JudgeExecutionException("현재 채점 엔진은 코드 실행을 지원하지 않습니다.", e);
+        } catch (JudgeExecutionException e) {
+            // 채점 서버 쪽 오류(바쁨 포함)로 결과를 못 봤으면 방금 기록한 호출 1건을 되돌린다.
+            rateLimiter.refund(userId);
+            throw e;
         }
     }
 }

@@ -42,6 +42,20 @@ public class RunRateLimiter {
         check("submit", userId, submitLimitPerMinute, "제출 요청이 너무 많습니다. 분당 %d회까지 가능합니다.");
     }
 
+    /**
+     * /run 호출 1건을 되돌린다. 채점 서버 오류로 결과를 못 받은 요청이 한도를 소모하지 않게 하려는 용도.
+     * 제출(/submissions) 한도는 건드리지 않는다.
+     */
+    public void refund(Long userId) {
+        Deque<Long> hits = hitsByKey.get("run:" + userId);
+        if (hits == null) {
+            return;
+        }
+        synchronized (hits) {
+            hits.pollLast();
+        }
+    }
+
     private void check(String bucket, Long userId, int limitPerMinute, String messageFormat) {
         long now = clock.millis();
         Deque<Long> hits = hitsByKey.computeIfAbsent(bucket + ":" + userId, id -> new ArrayDeque<>());
