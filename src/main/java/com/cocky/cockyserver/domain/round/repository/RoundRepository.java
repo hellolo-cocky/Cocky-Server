@@ -15,7 +15,7 @@ import org.springframework.data.repository.query.Param;
  * "마지막 회차" 류 조회는 전부 <b>문제가 1개 이상 있는 회차</b>만 대상으로 한다.
  * AI 생성이 전체 실패하면 문제 0개짜리 비활성 회차가 남는데(실패 로그 보관용),
  * 이를 마지막 회차로 치면 토픽 로테이션이 건너뛰어지고 랭킹/피드백이 빈 회차를 집계한다.
- * (is_active로 거르지 않는 이유: 회차 종료 시 deactivate()를 호출하는 곳이 없어 플래그가 종료 여부를 뜻하지 않는다.)
+ * (is_active로 거르지 않는 이유: 플래그는 문제 생성 완료 여부이지 종료 여부가 아니다. Round.active 설명 참고.)
  */
 public interface RoundRepository extends JpaRepository<Round, Long> {
 

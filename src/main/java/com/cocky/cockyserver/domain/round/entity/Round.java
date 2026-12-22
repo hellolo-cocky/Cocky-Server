@@ -38,6 +38,11 @@ public class Round {
     @Column(name = "close_at", nullable = false)
     private LocalDateTime closeAt;
 
+    /**
+     * DB 컬럼 {@code is_active}. 이름과 달리 "지금 진행 중인 회차"가 아니라 "문제 생성이 끝나 공개된 회차"라는
+     * 뜻이다. 문제 생성에 성공하면 {@link #activate()}로 true가 되고, 회차가 끝나도 false로 돌아가지 않는다.
+     * 진행 중인지는 {@code openAt}/{@code closeAt}으로 판단한다.
+     */
     @Column(name = "is_active", nullable = false)
     private boolean active;
 
@@ -51,9 +56,5 @@ public class Round {
 
     public void activate() {
         this.active = true;
-    }
-
-    public void deactivate() {
-        this.active = false;
     }
 }

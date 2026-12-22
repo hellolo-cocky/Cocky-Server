@@ -67,16 +67,8 @@ public class JwtProvider {
                 .getPayload();
     }
 
-    public Long getUserId(String token) {
-        return getUserId(parseClaims(token));
-    }
-
     public Long getUserId(Claims claims) {
         return Long.valueOf(claims.getSubject());
-    }
-
-    public Role getRole(String token) {
-        return getRole(parseClaims(token));
     }
 
     public Role getRole(Claims claims) {

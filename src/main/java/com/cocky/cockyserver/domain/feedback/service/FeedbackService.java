@@ -66,16 +66,10 @@ public class FeedbackService {
     private final PeriodFeedbackProvider periodFeedbackProvider;
     private final Clock clock;
 
-    /** {@link PeriodStats}를 집계해 AI 포트에 넘기고 총평을 받아온다. AI 총평이 없으면(기록 없음/AI 실패) null. */
-    public PeriodFeedback getPeriodicFeedback(Long userId, FeedbackPeriod period) {
-        return getPeriodicFeedbackWithStats(userId, period).feedback();
-    }
-
     /**
-     * {@link #getPeriodicFeedback}과 같은 일을 하되 집계에 쓴 {@link PeriodStats}도 함께 반환한다.
-     * 컨트롤러가 응답에 languageStats/difficultyStats처럼 집계 원본까지 담아야 할 때 이 메서드를
-     * 쓴다 — {@code aggregateStats}를 따로 한 번 더 부르면 집계 쿼리 3종이 두 번 도는 걸 피하기
-     * 위함이다.
+     * {@link PeriodStats}를 집계해 AI 포트에 넘기고 총평을 받아온다. 집계에 쓴 {@link PeriodStats}도 함께
+     * 반환한다. 컨트롤러가 응답에 languageStats/difficultyStats처럼 집계 원본까지 담아야 하므로,
+     * {@code aggregateStats}를 따로 한 번 더 부르면 집계 쿼리 3종이 두 번 도는 걸 이 메서드가 피한다.
      *
      * <p>AI 총평 규칙: ① 제출 기록이 아예 없으면(제출 수 0) AI를 부르지 않고 총평 없이 통계만 반환한다.
      * 언어·난이도 통계는 AC 기준이라 오답만 있는 학생은 비어 있지만 제출은 있으므로 총평은 나온다.
