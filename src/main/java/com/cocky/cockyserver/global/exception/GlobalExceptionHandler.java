@@ -18,6 +18,7 @@ import com.cocky.cockyserver.domain.submission.exception.LanguageMismatchExcepti
 import com.cocky.cockyserver.domain.submission.exception.RoundClosedException;
 import com.cocky.cockyserver.domain.submission.exception.SubmissionNotFoundException;
 import com.cocky.cockyserver.domain.submission.exception.TestCaseNotConfiguredException;
+import com.cocky.cockyserver.domain.submission.judge.JudgeBusyException;
 import com.cocky.cockyserver.domain.submission.judge.JudgeExecutionException;
 import com.cocky.cockyserver.domain.topic.exception.TopicNotFoundException;
 import com.cocky.cockyserver.domain.user.exception.UserNotFoundException;
@@ -99,6 +100,14 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleRoundClosed(RoundClosedException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(new ErrorResponse("ROUND_CLOSED", e.getMessage()));
+    }
+
+    /** 채점 대기열 대기 초과/runner 혼잡(429) — 502보다 구체적인 핸들러가 우선한다. */
+    @ExceptionHandler(JudgeBusyException.class)
+    public ResponseEntity<ErrorResponse> handleJudgeBusy(JudgeBusyException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "5")
+                .body(new ErrorResponse("JUDGE_BUSY", e.getMessage()));
     }
 
     @ExceptionHandler(JudgeExecutionException.class)

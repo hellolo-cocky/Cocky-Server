@@ -234,8 +234,49 @@ class RunnerJudgeAdapterTest {
         }
     }
 
+    @Test
+    void 자리가_없으면_대기열에서_기다리다_JUDGE_BUSY로_끝난다() throws Exception {
+        // 동시 1건 + 대기 100ms: 첫 호출이 자리를 쥔 채 오래 걸리면 두 번째는 JudgeBusyException.
+        java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        com.sun.net.httpserver.HttpServer slow = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        slow.createContext("/", exchange -> {
+            inside.countDown();
+            try {
+                release.await();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            byte[] body = ("{\"verdict\":\"AC\",\"passedCount\":2,\"totalCount\":2}").getBytes();
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        slow.start();
+        try {
+            RunnerProperties properties = new RunnerProperties(
+                    "http://127.0.0.1:" + slow.getAddress().getPort(), TOKEN, 1000, 5000, 1, 100);
+            RestClient restClient = new RunnerConfig().runnerRestClient(RestClient.builder(), properties);
+            RunnerJudgeAdapter queued = new RunnerJudgeAdapter(restClient, JUDGE_PROPERTIES, 1, 100);
+
+            java.util.concurrent.CompletableFuture<?> first =
+                    java.util.concurrent.CompletableFuture.runAsync(() -> queued.judge(judgeRequest));
+            inside.await();
+
+            assertThatThrownBy(() -> queued.judge(judgeRequest))
+                    .isInstanceOf(com.cocky.cockyserver.domain.submission.judge.JudgeBusyException.class);
+
+            release.countDown();
+            first.get();
+        } finally {
+            slow.stop(0);
+        }
+    }
+
     private RunnerJudgeAdapter realAdapter(String url, long connectTimeoutMs, long readTimeoutMs) {
-        RunnerProperties properties = new RunnerProperties(url, TOKEN, connectTimeoutMs, readTimeoutMs);
+        RunnerProperties properties = new RunnerProperties(url, TOKEN, connectTimeoutMs, readTimeoutMs, 2, 20000);
         RestClient restClient = new RunnerConfig().runnerRestClient(RestClient.builder(), properties);
         return new RunnerJudgeAdapter(restClient, JUDGE_PROPERTIES);
     }

@@ -2,6 +2,7 @@ package com.cocky.cockyserver.infra.runner;
 
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
+import com.cocky.cockyserver.domain.submission.judge.JudgeBusyException;
 import com.cocky.cockyserver.domain.submission.judge.JudgeExecutionException;
 import com.cocky.cockyserver.domain.submission.judge.JudgeRequest;
 import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
@@ -17,6 +18,8 @@ import com.cocky.cockyserver.infra.runner.dto.RunnerRunRequest;
 import com.cocky.cockyserver.infra.runner.dto.RunnerRunResponse;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -46,10 +49,19 @@ public class RunnerJudgeAdapter implements JudgeService {
 
     private final RestClient restClient;
     private final JudgeProperties properties;
+    /** 공정(FIFO) 세마포어 — runner는 자리가 없으면 대기 없이 429를 주므로 이쪽에서 줄을 세운다. */
+    private final Semaphore slots;
+    private final long queueWaitMs;
 
     public RunnerJudgeAdapter(RestClient restClient, JudgeProperties properties) {
+        this(restClient, properties, 2, 20000);
+    }
+
+    public RunnerJudgeAdapter(RestClient restClient, JudgeProperties properties, int maxConcurrent, long queueWaitMs) {
         this.restClient = restClient;
         this.properties = properties;
+        this.slots = new Semaphore(Math.max(1, maxConcurrent), true);
+        this.queueWaitMs = queueWaitMs;
     }
 
     @Override
@@ -88,7 +100,27 @@ public class RunnerJudgeAdapter implements JudgeService {
                 response.compileOutput(), response.timeMs());
     }
 
+    /** 자리를 얻은 뒤에만 runner를 호출한다. 제한 시간 안에 자리가 안 나면 JUDGE_BUSY. */
     private <T> T post(String path, Object body, Class<T> responseType) {
+        boolean acquired;
+        try {
+            acquired = slots.tryAcquire(queueWaitMs, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new JudgeExecutionException("채점 대기 중 중단되었습니다.", e);
+        }
+        if (!acquired) {
+            log.warn("cocky-runner 대기열 초과: path={}, waitMs={}", path, queueWaitMs);
+            throw new JudgeBusyException("채점 요청이 많아 대기 시간이 초과되었습니다. 잠시 후 다시 시도해주세요.");
+        }
+        try {
+            return doPost(path, body, responseType);
+        } finally {
+            slots.release();
+        }
+    }
+
+    private <T> T doPost(String path, Object body, Class<T> responseType) {
         try {
             T response = restClient.post()
                     .uri(path)
@@ -104,7 +136,7 @@ public class RunnerJudgeAdapter implements JudgeService {
             int status = e.getStatusCode().value();
             log.warn("cocky-runner 오류 응답: path={}, status={}", path, status);
             if (status == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                throw new JudgeExecutionException("채점 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.", e);
+                throw new JudgeBusyException("채점 서버가 혼잡합니다. 잠시 후 다시 시도해주세요.", e);
             }
             throw new JudgeExecutionException("채점 서버 오류입니다. (HTTP " + status + ")", e);
         } catch (RestClientException e) {

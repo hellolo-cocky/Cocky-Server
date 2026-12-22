@@ -69,10 +69,15 @@ runner:
   token: ${RUNNER_TOKEN:}
   connect-timeout-ms: 3000
   read-timeout-ms: 60000
+  # runner의 RUNNER_MAX_CONCURRENT와 같게. 자리가 없으면 queue-wait-ms까지 줄 서서 기다리고, 넘으면 JUDGE_BUSY(503).
+  max-concurrent: ${RUNNER_MAX_CONCURRENT:2}
+  queue-wait-ms: 20000
 
 # POST /api/v1/run — 유저당 분당 호출 제한(인메모리)
 run:
   rate-limit-per-minute: 10
+  # POST /api/v1/submissions — 유저당 분당 제출 호출 제한(채점 + AI 호출이 붙어 /run보다 무겁다)
+  submit-rate-limit-per-minute: 5
 
 
 ai:

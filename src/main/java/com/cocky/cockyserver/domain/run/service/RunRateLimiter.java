@@ -21,19 +21,30 @@ public class RunRateLimiter {
 
     private static final long WINDOW_MILLIS = 60_000L;
 
-    private final Map<Long, Deque<Long>> hitsByUser = new ConcurrentHashMap<>();
+    private final Map<String, Deque<Long>> hitsByKey = new ConcurrentHashMap<>();
     private final int limitPerMinute;
+    private final int submitLimitPerMinute;
     private final Clock clock;
 
     public RunRateLimiter(RunProperties properties, Clock clock) {
         this.limitPerMinute = properties.rateLimitPerMinute();
+        this.submitLimitPerMinute = properties.submitRateLimitPerMinute();
         this.clock = clock;
     }
 
-    /** 허용되면 호출 1건을 기록하고 반환, 제한 초과면 예외를 던진다(기록하지 않음). */
+    /** /run용. 허용되면 호출 1건을 기록하고 반환, 제한 초과면 예외를 던진다(기록하지 않음). */
     public void check(Long userId) {
+        check("run", userId, limitPerMinute, "코드 실행 요청이 너무 많습니다. 분당 %d회까지 가능합니다.");
+    }
+
+    /** /submissions용. /run과 따로 센다. */
+    public void checkSubmit(Long userId) {
+        check("submit", userId, submitLimitPerMinute, "제출 요청이 너무 많습니다. 분당 %d회까지 가능합니다.");
+    }
+
+    private void check(String bucket, Long userId, int limitPerMinute, String messageFormat) {
         long now = clock.millis();
-        Deque<Long> hits = hitsByUser.computeIfAbsent(userId, id -> new ArrayDeque<>());
+        Deque<Long> hits = hitsByKey.computeIfAbsent(bucket + ":" + userId, id -> new ArrayDeque<>());
         synchronized (hits) {
             while (!hits.isEmpty() && hits.peekFirst() <= now - WINDOW_MILLIS) {
                 hits.pollFirst();
@@ -41,7 +52,7 @@ public class RunRateLimiter {
             if (hits.size() >= limitPerMinute) {
                 long retryAfterSeconds = Math.max(1, (hits.peekFirst() + WINDOW_MILLIS - now + 999) / 1000);
                 throw new RunRateLimitExceededException(
-                        "코드 실행 요청이 너무 많습니다. 분당 %d회까지 가능합니다.".formatted(limitPerMinute),
+                        messageFormat.formatted(limitPerMinute),
                         retryAfterSeconds);
             }
             hits.addLast(now);
