@@ -39,6 +39,9 @@ public class AiConfig {
     /** 키가 비어있을 때(데모). */
     static final String DEMO = "'${ai.openai.api-key:}'.trim().isEmpty()";
 
+    /** 즉시 피드백 응답(항목 3개 + 한 줄 코멘트)의 최대 출력 토큰. 추론 토큰 포함. */
+    static final int INSTANT_FEEDBACK_MAX_TOKENS = 4000;
+
     private static final Logger log = LoggerFactory.getLogger(AiConfig.class);
 
     @Bean
@@ -73,7 +76,7 @@ public class AiConfig {
     @ConditionalOnExpression(REAL)
     public InstantFeedbackProvider instantFeedbackProvider(AiProperties props, ObjectMapper objectMapper) {
         OpenAiClient instantFeedbackOpenAiClient = new OpenAiClient(
-                props, objectMapper, props.instantFeedback().timeoutMs());
+                props, objectMapper, props.instantFeedback().timeoutMs(), INSTANT_FEEDBACK_MAX_TOKENS);
         return new InstantFeedbackService(instantFeedbackOpenAiClient, props);
     }
 

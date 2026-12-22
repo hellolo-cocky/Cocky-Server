@@ -239,14 +239,15 @@ public class RoundSchedulerService {
                 .map(Problem::getContent)
                 .toList();
 
-        String roundSubtype = pickRoundSubtype(topic.getName(), pastTypes);
+        String roundSubtype = pickRoundSubtype(topic, pastTypes);
         return new Plan(topic, roundSubtype, pastTypes, pastStatements, reusedRoundId, null, List.of());
     }
 
-    private String pickRoundSubtype(String topicName, List<String> pastTypes) {
-        List<String> candidates = RoundSubtypes.CANDIDATES.get(topicName);
+    private String pickRoundSubtype(Topic topic, List<String> pastTypes) {
+        List<String> candidates = RoundSubtypes.CANDIDATES.get(topic.getTopicOrder());
         if (candidates == null || candidates.isEmpty()) {
-            throw new IllegalStateException("topic '" + topicName + "'에 대한 roundSubtype 후보가 없습니다");
+            throw new IllegalStateException("topic '" + topic.getName() + "'(topic_order=" + topic.getTopicOrder()
+                    + ")에 대한 roundSubtype 후보가 없습니다");
         }
         List<String> fresh = candidates.stream()
                 .filter(candidate -> !pastTypes.contains(candidate))
@@ -290,14 +291,16 @@ public class RoundSchedulerService {
                 log.error("스케줄러: {} 회차 {}/{} 문제 저장 불가 — {}", targetDate, item.language(),
                         item.difficulty(), invalid);
                 failures.add(GenerationItem.failure(item.language(), item.difficulty(), item.attempts(), invalid));
-                aiGenerationLogRepository.save(AiGenerationLog.failure(round, sequenceNo, invalid, item.attempts()));
+                aiGenerationLogRepository.save(AiGenerationLog.failure(round, sequenceNo, invalid, item.attempts(),
+                        item.language().name(), item.difficulty().name()));
             } else if (item.success()) {
                 saveSuccess(round, sequenceNo, item);
                 successCount++;
             } else {
                 failures.add(item);
                 aiGenerationLogRepository.save(
-                        AiGenerationLog.failure(round, sequenceNo, item.failReason(), item.attempts()));
+                        AiGenerationLog.failure(round, sequenceNo, item.failReason(), item.attempts(),
+                                item.language().name(), item.difficulty().name()));
             }
         }
 

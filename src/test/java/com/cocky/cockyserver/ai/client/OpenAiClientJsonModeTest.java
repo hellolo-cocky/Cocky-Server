@@ -28,6 +28,7 @@ class OpenAiClientJsonModeTest {
     private HttpServer server;
     private final AtomicReference<JsonNode> lastRequest = new AtomicReference<>();
     private volatile String replyContent = "{\"ok\":true}";
+    private volatile String finishReason = "stop";
 
     @BeforeEach
     void startFakeServer() throws IOException {
@@ -35,7 +36,8 @@ class OpenAiClientJsonModeTest {
         server.createContext("/chat/completions", exchange -> {
             lastRequest.set(MAPPER.readTree(exchange.getRequestBody().readAllBytes()));
             byte[] bytes = MAPPER.writeValueAsString(
-                    Map.of("choices", java.util.List.of(Map.of("message", Map.of("content", replyContent)))))
+                    Map.of("choices", java.util.List.of(Map.of(
+                            "finish_reason", finishReason, "message", Map.of("content", replyContent)))))
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, bytes.length);
@@ -96,6 +98,28 @@ class OpenAiClientJsonModeTest {
         for (String key : new String[] {"temperature", "top_p", "n", "seed"}) {
             assertFalse(lastRequest.get().has(key), key);
         }
+    }
+
+    @Test
+    void max_completion_tokens를_보내고_생성자로_용도별_값을_줄_수_있다() {
+        client(null).chatJson("m", "시스템", "유저");
+        assertEquals(OpenAiClient.DEFAULT_MAX_COMPLETION_TOKENS, lastRequest.get().path("max_completion_tokens").asInt());
+
+        String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+        AiProperties props = new AiProperties(
+                new AiProperties.OpenAi("test-key", baseUrl, 5000, null), null, null, null, null, null);
+        new OpenAiClient(props, MAPPER, 5000, 1234).chatText("m", "시스템", "유저");
+        assertEquals(1234, lastRequest.get().path("max_completion_tokens").asInt());
+    }
+
+    @Test
+    void finish_reason이_length면_잘렸다는_이유로_OpenAiException을_던진다() {
+        finishReason = "length";
+
+        OpenAiException e = org.junit.jupiter.api.Assertions.assertThrows(
+                OpenAiException.class, () -> client(null).chatJson("m", "시스템", "유저"));
+
+        org.junit.jupiter.api.Assertions.assertTrue(e.getMessage().contains("잘림"), e.getMessage());
     }
 
     // ── 응답 JSON 추출 (json-mode와 무관하게 항상) ───────────────────────────────
