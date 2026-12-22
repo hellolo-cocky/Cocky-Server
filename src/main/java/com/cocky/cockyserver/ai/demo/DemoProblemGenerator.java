@@ -29,7 +29,7 @@ public class DemoProblemGenerator implements ProblemGenerator {
     }
 
     private GeneratedProblem build(GenerationRequest req, Language lang, Difficulty diff) {
-        String title = "[데모] %s %s - %s".formatted(req.weeklyTopic(), diff, lang);
+        String title = "[데모] %s %s - %s".formatted(req.topic(), diff, lang);
         String statement = """
                 (데모 문제) 주제: %s / 세부: %s
                 표준입력으로 받은 문자열을 그대로 출력하라.
@@ -54,7 +54,7 @@ public class DemoProblemGenerator implements ProblemGenerator {
 
                 ## 예제 출력 2
                 42
-                """.formatted(req.weeklyTopic(), req.roundSubtype());
+                """.formatted(req.topic(), req.roundSubtype());
         List<ExampleIo> examples = List.of(
                 new ExampleIo("hello", "hello"),
                 new ExampleIo("42", "42"));

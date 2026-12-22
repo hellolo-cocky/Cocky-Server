@@ -70,12 +70,12 @@ public final class PromptTemplates {
         String base = """
                 언어: %s
                 난이도: %s
-                이번 주 대주제: %s
+                이번 회차 주제: %s
                 회차 세부 유형: %s
                 지난 출제 유형(중복 회피): %s
                 요구사항: 위 유형과 겹치지 않는 새로운 문제. 난이도에 맞는 복잡도.
                 JSON 스키마로만 응답.
-                """.formatted(lang, diff, req.weeklyTopic(), req.roundSubtype(), pastTypes);
+                """.formatted(lang, diff, req.topic(), req.roundSubtype(), pastTypes);
         if (seenTitles != null && !seenTitles.isEmpty()) {
             base += "이미 이 회차에 있는 문제 제목(같은 제목·같은 소재 금지): " + String.join(", ", seenTitles) + "\n";
         }
@@ -214,7 +214,7 @@ public final class PromptTemplates {
                 언어별 푼 문제 수: %s
                 난이도별 푼 문제 수: %s
                 틀린 유형 빈도(제출 기준): %s
-                다음 기간 대주제: %s
+                다음 기간 주제: %s
                 """.formatted(period, stats.submissionCount(), stats.solvedCount(),
                 stats.languageCounts(), toTierNames(stats.difficultyCounts()),
                 stats.wrongTypeCounts(), next);

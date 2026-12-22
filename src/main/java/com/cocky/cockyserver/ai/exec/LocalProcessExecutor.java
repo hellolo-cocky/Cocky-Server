@@ -120,8 +120,9 @@ public class LocalProcessExecutor implements CodeExecutor {
             return new ExecResult("", -1, false, "명령 실행 불가(" + command[0] + "): " + e.getMessage());
         }
 
-        StreamReader out = new StreamReader(proc.getInputStream());
-        StreamReader err = new StreamReader(proc.getErrorStream());
+        final Process runningProc = proc;
+        StreamReader out = new StreamReader(proc.getInputStream(), MAX_OUTPUT_BYTES, runningProc::destroyForcibly);
+        StreamReader err = new StreamReader(proc.getErrorStream(), MAX_OUTPUT_BYTES, runningProc::destroyForcibly);
         Thread outThread = new Thread(out);
         Thread errThread = new Thread(err);
         outThread.start();
@@ -149,15 +150,27 @@ public class LocalProcessExecutor implements CodeExecutor {
             proc.destroyForcibly();
             joinQuietly(outThread);
             joinQuietly(errThread);
+            if (out.overflowed() || err.overflowed()) {
+                return OUTPUT_TOO_LARGE;
+            }
             return new ExecResult(out.content(), -1, true, null);
         }
 
         joinQuietly(outThread);
         joinQuietly(errThread);
+        if (out.overflowed() || err.overflowed()) {
+            return OUTPUT_TOO_LARGE;
+        }
         int exit = proc.exitValue();
         String compileError = exit != 0 && !err.content().isBlank() ? err.content().strip() : null;
         return new ExecResult(out.content(), exit, false, compileError);
     }
+
+    /** 출력이 이 크기를 넘으면 프로세스를 끝내고 실패로 처리한다(무한 출력으로 메모리가 차는 것을 막는다). */
+    static final int MAX_OUTPUT_BYTES = 1024 * 1024;
+
+    private static final ExecResult OUTPUT_TOO_LARGE =
+            new ExecResult("", -1, false, "출력이 너무 큽니다(1MB 초과)");
 
     private static void joinQuietly(Thread t) {
         try {
@@ -216,10 +229,16 @@ public class LocalProcessExecutor implements CodeExecutor {
     /** 데드락 방지를 위해 스트림을 별도 스레드에서 소진한다. */
     private static final class StreamReader implements Runnable {
         private final java.io.InputStream in;
-        private final StringBuilder sb = new StringBuilder();
+        private final int maxBytes;
+        private final Runnable onOverflow;
+        // 바이트로 모은 뒤 마지막에 한 번만 UTF-8로 변환한다(조각 경계에 걸린 한글이 깨지지 않게).
+        private final java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        private volatile boolean overflowed;
 
-        StreamReader(java.io.InputStream in) {
+        StreamReader(java.io.InputStream in, int maxBytes, Runnable onOverflow) {
             this.in = in;
+            this.maxBytes = maxBytes;
+            this.onOverflow = onOverflow;
         }
 
         @Override
@@ -228,7 +247,12 @@ public class LocalProcessExecutor implements CodeExecutor {
                 byte[] buf = new byte[4096];
                 int n;
                 while ((n = in.read(buf)) != -1) {
-                    sb.append(new String(buf, 0, n, StandardCharsets.UTF_8));
+                    if (bytes.size() + n > maxBytes) {
+                        overflowed = true;
+                        onOverflow.run();
+                        return;
+                    }
+                    bytes.write(buf, 0, n);
                 }
             } catch (IOException e) {
                 // 프로세스 강제 종료 시 스트림이 닫힐 수 있음 — 수집분까지만 사용.
@@ -236,8 +260,12 @@ public class LocalProcessExecutor implements CodeExecutor {
             }
         }
 
+        boolean overflowed() {
+            return overflowed;
+        }
+
         String content() {
-            return sb.toString();
+            return bytes.toString(StandardCharsets.UTF_8);
         }
     }
 }

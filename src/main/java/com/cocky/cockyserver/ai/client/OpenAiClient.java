@@ -28,9 +28,18 @@ public class OpenAiClient {
     /** system 메시지 끝에 붙이는 JSON-only 지시. json-mode=false(response_format 미전송)일 때 chatJson에서만 쓴다. */
     static final String JSON_ONLY_INSTRUCTION = "반드시 JSON 객체 하나만 출력하고 코드블록이나 설명은 붙이지 말 것";
 
+    /**
+     * 기본 최대 출력 토큰(문제 생성·기간 총평·닉네임이 쓰는 공유 클라이언트). 추론 모델은 추론 토큰도 여기에
+     * 포함되므로 넉넉히 둔다. 즉시 피드백처럼 짧은 응답만 받는 용도는 생성자로 더 작은 값을 준다.
+     */
+    static final int DEFAULT_MAX_COMPLETION_TOKENS = 16000;
+    /** 연결 제한 시간. 읽기(응답 대기) 제한과 따로 짧게 둬서 서버가 안 열릴 때 오래 기다리지 않게 한다. */
+    static final long CONNECT_TIMEOUT_MS = 5000;
+
     private final RestClient restClient;
     private final boolean jsonMode;
     private final long timeoutMs;
+    private final int maxCompletionTokens;
 
     /**
      * classic Jackson2 {@code ObjectMapper}({@link com.cocky.cockyserver.global.config.JacksonConfig})를
@@ -53,11 +62,17 @@ public class OpenAiClient {
      * 택했다 — baseUrl/apiKey는 여전히 {@code props.openai()}를 그대로 쓰고 timeoutMs만 override한다.
      */
     public OpenAiClient(AiProperties props, ObjectMapper objectMapper, long timeoutMs) {
+        this(props, objectMapper, timeoutMs, DEFAULT_MAX_COMPLETION_TOKENS);
+    }
+
+    /** 타임아웃과 최대 출력 토큰({@code max_completion_tokens})을 용도별로 정하는 생성자. */
+    public OpenAiClient(AiProperties props, ObjectMapper objectMapper, long timeoutMs, int maxCompletionTokens) {
         AiProperties.OpenAi cfg = props.openai();
+        this.maxCompletionTokens = maxCompletionTokens;
         this.jsonMode = cfg.jsonMode();
         this.timeoutMs = timeoutMs;
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofMillis(timeoutMs));
+        factory.setConnectTimeout(Duration.ofMillis(Math.min(timeoutMs, CONNECT_TIMEOUT_MS)));
         factory.setReadTimeout(Duration.ofMillis(timeoutMs));
         MappingJackson2HttpMessageConverter converter = new MappingJackson2HttpMessageConverter(objectMapper);
         this.restClient = RestClient.builder()
@@ -139,6 +154,7 @@ public class OpenAiClient {
                 Map.of("role", "system", "content", systemPrompt),
                 Map.of("role", "user", "content", userPrompt)
         ));
+        body.put("max_completion_tokens", maxCompletionTokens);
         if (sendResponseFormat) {
             body.put("response_format", Map.of("type", "json_object"));
         }
@@ -168,6 +184,14 @@ public class OpenAiClient {
             log.warn("OpenAI 응답에 choices 없음");
             throw new OpenAiException("OpenAI 응답 형식 오류");
         }
-        return response.get("choices").get(0).path("message").path("content").asText();
+        JsonNode choice = response.get("choices").get(0);
+        // finish_reason이 없는 호환 엔드포인트는 통과시키고, stop이 아니면(length 등) 잘리거나 막힌 응답이다.
+        String finishReason = choice.path("finish_reason").asText("");
+        if (!finishReason.isEmpty() && !"stop".equals(finishReason)) {
+            log.warn("OpenAI 응답이 정상 종료되지 않음(model={}, finish_reason={})", model, finishReason);
+            throw new OpenAiException("OpenAI 응답이 정상 종료되지 않음(finish_reason=" + finishReason
+                    + ("length".equals(finishReason) ? ": 응답이 길이 제한으로 잘림" : "") + ")");
+        }
+        return choice.path("message").path("content").asText();
     }
 }

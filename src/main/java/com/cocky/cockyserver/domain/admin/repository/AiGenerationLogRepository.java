@@ -18,6 +18,19 @@ public interface AiGenerationLogRepository extends JpaRepository<AiGenerationLog
     /** 빠진 문제를 채울 때 같은 회차의 세부 유형(subtype)을 그대로 이어 쓰려고 조회한다. */
     java.util.Optional<AiGenerationLog> findFirstByRoundIdAndSubtypeIsNotNullOrderByIdAsc(Long roundId);
 
+    /** 실패 로그 페이지 조회(필터 없음). 회차는 응답에 쓰므로 함께 가져온다. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "round")
+    org.springframework.data.domain.Page<AiGenerationLog> findByStatus(
+            GenerationStatus status, org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "round")
+    org.springframework.data.domain.Page<AiGenerationLog> findByStatusAndRoundId(
+            GenerationStatus status, Long roundId, org.springframework.data.domain.Pageable pageable);
+
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = "round")
+    org.springframework.data.domain.Page<AiGenerationLog> findByStatusAndRoundRoundDate(
+            GenerationStatus status, java.time.LocalDate roundDate, org.springframework.data.domain.Pageable pageable);
+
     /** 관리자 화면에 노출할 최근 실패 로그. */
     List<AiGenerationLog> findTop50ByStatusOrderByCreatedAtDesc(GenerationStatus status);
 }

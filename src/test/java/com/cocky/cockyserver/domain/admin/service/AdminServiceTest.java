@@ -53,4 +53,27 @@ class AdminServiceTest {
 
         assertEquals(0, response.logs().size());
     }
+
+    @Test
+    void 필터와_페이지로_조회하고_언어_난이도_시도_횟수를_응답에_담는다() {
+        AdminService service = new AdminService(aiGenerationLogRepository);
+        AiGenerationLog failure = AiGenerationLog.failure(round(), 9, "타임아웃", 3, "JAVA", "HARD");
+        org.springframework.data.domain.Page<AiGenerationLog> page = new org.springframework.data.domain.PageImpl<>(
+                List.of(failure), org.springframework.data.domain.PageRequest.of(1, 20), 41);
+        when(aiGenerationLogRepository.findByStatusAndRoundRoundDate(
+                org.mockito.ArgumentMatchers.eq(GenerationStatus.FAILED),
+                org.mockito.ArgumentMatchers.eq(LocalDate.of(2026, 7, 8)),
+                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class))).thenReturn(page);
+
+        AdminGenerationLogsResponse response = service.getFailedGenerationLogs(null, LocalDate.of(2026, 7, 8), 1, 20);
+
+        assertEquals("JAVA", response.logs().get(0).language());
+        assertEquals("HARD", response.logs().get(0).difficulty());
+        assertEquals(3, response.logs().get(0).retryCount());
+        assertEquals(9, response.logs().get(0).sequenceNo());
+        assertEquals(LocalDate.of(2026, 7, 8), response.logs().get(0).roundDate());
+        assertEquals(41, response.totalElements());
+        assertEquals(3, response.totalPages());
+        assertEquals(1, response.page());
+    }
 }

@@ -46,7 +46,11 @@ public class AdminController {
     }
 
     @GetMapping("/problem-generation-logs")
-    public ResponseEntity<AdminGenerationLogsResponse> getFailedGenerationLogs() {
-        return ResponseEntity.ok(adminService.getFailedGenerationLogs());
+    public ResponseEntity<AdminGenerationLogsResponse> getFailedGenerationLogs(
+            @RequestParam(required = false) Long roundId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(adminService.getFailedGenerationLogs(roundId, date, page, size));
     }
 }
