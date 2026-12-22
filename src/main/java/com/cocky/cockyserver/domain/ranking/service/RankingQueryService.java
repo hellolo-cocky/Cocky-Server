@@ -1,6 +1,7 @@
 package com.cocky.cockyserver.domain.ranking.service;
 
 import com.cocky.cockyserver.domain.ranking.dto.RankingEntryResponse;
+import com.cocky.cockyserver.domain.ranking.dto.RankingView;
 import com.cocky.cockyserver.domain.ranking.entity.RankingSnapshot;
 import com.cocky.cockyserver.domain.ranking.entity.ScopeType;
 import com.cocky.cockyserver.domain.ranking.exception.UnsupportedRankingCombinationException;
@@ -52,6 +53,12 @@ public class RankingQueryService {
      */
     @Transactional(readOnly = true)
     public List<RankingEntryResponse> getRanking(PeriodType periodType, ScopeType scopeType) {
+        return getRankingView(periodType, scopeType).entries();
+    }
+
+    /** {@link #getRanking}과 같되 어느 기간의 랭킹인지(live·회차·기간·계산 시각)도 함께 돌려준다. */
+    @Transactional(readOnly = true)
+    public RankingView getRankingView(PeriodType periodType, ScopeType scopeType) {
         if (!SUPPORTED_PERIOD_TYPES.contains(periodType) || scopeType != SUPPORTED_SCOPE_TYPE) {
             throw new UnsupportedRankingCombinationException(
                     "아직 지원하지 않는 조합입니다: period=" + periodType + ", scope=" + scopeType);
@@ -60,7 +67,7 @@ public class RankingQueryService {
         // 진행 중인 기간(열려 있는 회차 / 이번 주 월~토 / 이번 달)은 스냅샷이 아직 없으므로 submission에서 바로 집계한다.
         // 진행 중인 기간이 있으면 집계가 비어도 그대로 빈 목록이다(지난 스냅샷으로 대체하지 않는다).
         // 진행 중인 기간이 아예 없을 때만 가장 최근 마감 스냅샷을 보여준다.
-        Optional<List<RankingEntryResponse>> live = getLiveRanking(periodType, scopeType);
+        Optional<RankingView> live = getLiveRanking(periodType, scopeType);
         if (live.isPresent()) {
             return live.get();
         }
@@ -72,7 +79,7 @@ public class RankingQueryService {
         if (periodType == PeriodType.TWO_DAY) {
             Optional<Long> latest = rankingSnapshotRepository.findLatestRoundId(periodType, scopeType);
             if (latest.isEmpty()) {
-                return List.of();
+                return RankingView.empty();
             }
             Long latestRoundId = latest.get();
 
@@ -90,7 +97,7 @@ public class RankingQueryService {
             // (round_id 문자열인 TWO_DAY에는 이 메서드를 쓰면 안 됨 — findLatestPeriodKey 주석 참고).
             Optional<String> latest = rankingSnapshotRepository.findLatestPeriodKey(periodType, scopeType);
             if (latest.isEmpty()) {
-                return List.of();
+                return RankingView.empty();
             }
             String latestPeriodKey = latest.get();
 
@@ -105,13 +112,21 @@ public class RankingQueryService {
                     first.getPeriodStart(), first.getPeriodEnd()));
         }
 
-        return current.stream()
+        List<RankingEntryResponse> entries = current.stream()
                 .map(snapshot -> {
                     Long userId = snapshot.getUser().getId();
                     return RankingEntryResponse.from(snapshot, previousRanks.get(userId),
                             solvedCounts.getOrDefault(userId, 0L));
                 })
                 .toList();
+        if (current.isEmpty()) {
+            return RankingView.empty();
+        }
+        RankingSnapshot first = current.get(0);
+        Round round = first.getRound();
+        return new RankingView(entries, false,
+                round == null ? null : round.getId(), round == null ? null : round.getRoundDate(),
+                first.getPeriodStart(), first.getPeriodEnd(), first.getCalculatedAt());
     }
 
     /**
@@ -120,11 +135,15 @@ public class RankingQueryService {
      * 진행 중인 기간이 없으면(회차 없는 시간, 일요일의 주간) Optional.empty() — 호출부가 스냅샷으로 넘어간다.
      * 진행 중인 기간이 있으면 집계가 비어도 빈 목록을 담아 돌려준다.
      */
-    private Optional<List<RankingEntryResponse>> getLiveRanking(PeriodType periodType, ScopeType scopeType) {
+    private Optional<RankingView> getLiveRanking(PeriodType periodType, ScopeType scopeType) {
         LocalDateTime now = LocalDateTime.now(clock);
         List<UserScoreAggregate> aggregates;
         Map<Long, Long> solvedCounts;
         Map<Long, Integer> previousRanks;
+        Long liveRoundId = null;
+        LocalDate liveRoundDate = null;
+        LocalDate livePeriodStart = null;
+        LocalDate livePeriodEnd = null;
 
         if (periodType == PeriodType.TWO_DAY) {
             Optional<Round> currentRound =
@@ -133,6 +152,8 @@ public class RankingQueryService {
                 return Optional.empty();
             }
             Long roundId = currentRound.get().getId();
+            liveRoundId = roundId;
+            liveRoundDate = currentRound.get().getRoundDate();
             aggregates = submissionRepository.aggregateLatestScoreByUserForRound(roundId);
             solvedCounts = toSolvedCountMap(submissionRepository.countSolvedProblemsByUserForRound(roundId));
             previousRanks = rankingSnapshotRepository.findLatestRoundId(periodType, scopeType)
@@ -153,6 +174,8 @@ public class RankingQueryService {
                 start = today.withDayOfMonth(1);
                 end = today.with(TemporalAdjusters.lastDayOfMonth());
             }
+            livePeriodStart = start;
+            livePeriodEnd = end;
             aggregates = submissionRepository.aggregateLatestScoreByUserForPeriod(start, end);
             solvedCounts = toSolvedCountMap(submissionRepository.countSolvedProblemsByUserForPeriod(start, end));
             String currentKey = start.toString();
@@ -161,7 +184,8 @@ public class RankingQueryService {
                     .map(snapshotKey -> loadRanks(periodType, scopeType, snapshotKey))
                     .orElse(Map.of());
         }
-        return Optional.of(toLiveEntries(aggregates, previousRanks, solvedCounts));
+        return Optional.of(new RankingView(toLiveEntries(aggregates, previousRanks, solvedCounts), true,
+                liveRoundId, liveRoundDate, livePeriodStart, livePeriodEnd, null));
     }
 
     /** aggregates는 쿼리가 (점수 DESC, userId ASC)로 정렬해 준다는 전제 — RankingBatchService와 같은 가정이다. */

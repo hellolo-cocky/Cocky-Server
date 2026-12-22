@@ -9,7 +9,7 @@ public record PostDetailResponse(Long postId, PostCategory category, String titl
 
     public static PostDetailResponse of(Post post, Long viewerId) {
         return new PostDetailResponse(post.getId(), post.getCategory(), post.getTitle(), post.getContent(),
-                PostAuthor.displayName(post.getUser()), post.getUser().getId().equals(viewerId),
+                PostAuthor.displayName(post), post.getUser().getId().equals(viewerId),
                 post.getCreatedAt());
     }
 }

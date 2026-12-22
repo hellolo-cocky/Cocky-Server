@@ -41,6 +41,29 @@ class RankingEntryResponseTest {
     }
 
     @Test
+    void 익명일_때_만든_스냅샷은_이후_익명_모드를_꺼도_계속_익명_닉네임이다() {
+        User user = user("홍길동");
+        user.updateAnonymousNickname("파란 재귀함수");
+        user.updateAnonymousDefault(true);
+        RankingSnapshot snapshot = snapshotFor(user);
+
+        user.updateAnonymousDefault(false);
+
+        assertEquals("파란 재귀함수", RankingEntryResponse.from(snapshot, null, 0).nickname());
+    }
+
+    @Test
+    void 실명일_때_만든_스냅샷은_이후_익명_모드를_켜도_실명이다() {
+        User user = user("홍길동");
+        user.updateAnonymousNickname("파란 재귀함수");
+        RankingSnapshot snapshot = snapshotFor(user);
+
+        user.updateAnonymousDefault(true);
+
+        assertEquals("홍길동", RankingEntryResponse.from(snapshot, null, 0).nickname());
+    }
+
+    @Test
     void 익명이면_anonymous_nickname을_반환한다() {
         User user = user("홍길동");
         user.updateAnonymousNickname("파란 재귀함수");

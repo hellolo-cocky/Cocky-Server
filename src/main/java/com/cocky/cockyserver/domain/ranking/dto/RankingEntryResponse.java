@@ -19,11 +19,10 @@ public record RankingEntryResponse(Integer rank, Long userId, String nickname, B
     }
 
     /**
-     * 이름은 스냅샷에 저장돼 있지 않고 {@code snapshot.getUser()}(FK 연관관계)로 매번 조회 시점의
-     * User를 읽어온다 — ranking_snapshot 테이블 자체가 이름을 따로 보관하지 않으므로 "스냅샷
-     * 시점 값 vs 조회 시점 값" 선택의 여지가 원래 없었다(항상 조회 시점 값).
+     * 이름 자체는 스냅샷에 저장돼 있지 않고 {@code snapshot.getUser()}로 읽지만, <b>익명 여부는 스냅샷을 만들 때의
+     * 값</b>({@code ranking_snapshot.is_anonymous})을 쓴다. 실시간 랭킹({@link #of})은 현재 값을 쓴다.
      *
-     * <p>익명 여부는 user.isAnonymousDefault()(사용자 기본값)를 쓴다 — submission.isAnonymous()
+     * <p>익명 여부는 사용자 기본값(제출 단위 값이 아님)을 쓴다 — submission.isAnonymous()
      * (제출별 덮어쓰기)로 바꾸고 싶어도 구조상 불가능하다: ranking_snapshot은 특정 submission을
      * 참조하지 않고 {@code UserScoreAggregate}(여러 제출의 점수 합)로만 만들어지고, TWO_DAY조차
      * 한 라운드의 문제 9개 제출을 합산한 결과라 "이 스냅샷 = 이 제출 하나"로 대응시킬 수 없다
@@ -33,7 +32,12 @@ public record RankingEntryResponse(Integer rank, Long userId, String nickname, B
      * isAnonymousDefault=true인데 anonymousNickname이 null인 상태는 정상 경로에서 발생하지 않는다.)
      */
     public static RankingEntryResponse from(RankingSnapshot snapshot, Integer previousRank, long solvedCount) {
-        return of(snapshot.getUser(), snapshot.getRank(), snapshot.getScore(), previousRank, solvedCount);
+        // 스냅샷은 만들 때의 익명 여부를 따른다(이후 익명 모드를 바꿔도 지난 랭킹은 그대로).
+        User user = snapshot.getUser();
+        String nickname = snapshot.isAnonymous() ? user.getAnonymousNickname() : user.getName();
+        Integer rankChange = previousRank == null ? null : previousRank - snapshot.getRank();
+        return new RankingEntryResponse(snapshot.getRank(), user.getId(), nickname, snapshot.getScore(), rankChange,
+                solvedCount, false);
     }
 
     /** 스냅샷 없이 집계 결과만 있는 진행 중 기간(실시간 랭킹)용. 이름·익명·rankChange 규칙은 {@link #from}과 같다. */
