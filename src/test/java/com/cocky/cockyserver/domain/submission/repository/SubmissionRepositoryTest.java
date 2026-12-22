@@ -62,12 +62,15 @@ class SubmissionRepositoryTest {
         return user;
     }
 
+    /** topic.topic_order는 유니크라 헬퍼가 주제를 만들 때마다 순번을 올린다. */
+    private int topicSeq = 0;
+
     private Problem persistProblem(Language language, Difficulty difficulty) {
         return persistProblem(language, difficulty, "제목");
     }
 
     private Problem persistProblem(Language language, Difficulty difficulty, String title) {
-        Topic topic = new Topic("구현", 1);
+        Topic topic = new Topic("구현", ++topicSeq);
         entityManager.persist(topic);
         Round round = new Round(topic, LocalDate.of(2026, 7, 6),
                 PERIOD_START, PERIOD_END);

@@ -28,8 +28,11 @@ class ProblemRepositoryTest {
     @Autowired
     private EntityManager entityManager;
 
+    /** topic.topic_order는 유니크라 헬퍼가 주제를 만들 때마다 순번을 올린다. */
+    private int topicSeq = 0;
+
     private Round persistRound(LocalDateTime openAt, LocalDateTime closeAt) {
-        Topic topic = new Topic("배열", 1);
+        Topic topic = new Topic("배열", ++topicSeq);
         entityManager.persist(topic);
         Round round = new Round(topic, LocalDate.of(2026, 7, 15), openAt, closeAt);
         entityManager.persist(round);
