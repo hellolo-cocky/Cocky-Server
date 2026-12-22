@@ -84,7 +84,7 @@ public class RunnerJudgeAdapter implements JudgeService {
             throw new JudgeExecutionException("채점 서버 응답에 passedCount/totalCount가 없습니다.");
         }
         return new JudgeResult(mapVerdict(response.verdict()), response.passedCount(), response.totalCount(),
-                response.maxTimeMs(), response.maxMemoryKb());
+                response.maxTimeMs(), response.maxMemoryKb(), response.compileOutput());
     }
 
     @Override

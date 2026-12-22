@@ -119,7 +119,7 @@ public class SubmissionService {
         try {
             Validated validated = readOnlyTransaction.execute(status -> validate(request));
             JudgeResult judgeResult = judgeService.judge(validated.judgeRequest());
-            InstantFeedback feedback = evaluateFeedback(request, validated);
+            InstantFeedback feedback = evaluateFeedback(request, validated, judgeResult);
             return writeTransaction.execute(
                     status -> persist(userId, request, validated, judgeResult, feedback, submittedAt));
         } finally {
@@ -133,18 +133,34 @@ public class SubmissionService {
      * 소진되어 {@link InstantFeedbackFailedException}이 나면 null로 흡수하고
      * 채점 결과 저장 자체는 막지 않는다.
      */
-    private InstantFeedback evaluateFeedback(SubmissionRequest request, Validated validated) {
+    private InstantFeedback evaluateFeedback(SubmissionRequest request, Validated validated,
+                                             JudgeResult judgeResult) {
         com.cocky.cockyserver.ai.dto.Submission aiSubmission = new com.cocky.cockyserver.ai.dto.Submission(
                 com.cocky.cockyserver.ai.dto.Language.valueOf(request.language().name()),
                 com.cocky.cockyserver.ai.dto.Difficulty.valueOf(validated.difficulty().name()),
                 validated.problemStatement(),
-                request.code());
+                request.code(),
+                judgeSummary(judgeResult),
+                judgeResult.verdict() == Verdict.CE ? judgeResult.compileOutput() : null);
         try {
             return instantFeedbackProvider.evaluate(aiSubmission);
         } catch (InstantFeedbackFailedException e) {
             log.warn("AI 즉시 피드백 실패, 채점 결과만 저장: {}", e.getMessage());
             return null;
         }
+    }
+
+    /** AI에 넘기는 채점 결과 한 줄 요약. 예: "시간 초과 (5/8 통과)". */
+    private static String judgeSummary(JudgeResult result) {
+        String label = switch (result.verdict()) {
+            case AC -> "정답";
+            case WA -> "오답";
+            case TLE -> "시간 초과";
+            case RE -> "런타임 에러";
+            case CE -> "컴파일 에러";
+            case PENDING -> "채점 대기";
+        };
+        return "%s (%d/%d 통과)".formatted(label, result.passedCount(), result.totalCount());
     }
 
     /** 문제 조회·검증(404/400/403)과 테스트케이스 로딩까지만 담당 — 짧은 읽기 트랜잭션. */
