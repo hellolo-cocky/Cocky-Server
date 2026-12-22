@@ -14,7 +14,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.cocky.cockyserver.domain.problem.dto.ProblemDetailResponse;
-import com.cocky.cockyserver.domain.problem.dto.ProblemPageResponse;
+import com.cocky.cockyserver.domain.problem.dto.ProblemListItemResponse;
+import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.problem.dto.ProblemSort;
 import com.cocky.cockyserver.domain.problem.dto.RoundProblemsResponse;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
@@ -88,7 +89,7 @@ class ProblemServiceTest {
         return problem;
     }
 
-    private List<Long> ids(ProblemPageResponse response) {
+    private List<Long> ids(PageResponse<ProblemListItemResponse> response) {
         return response.content().stream().map(item -> item.problemId()).toList();
     }
 
@@ -167,7 +168,7 @@ class ProblemServiceTest {
         when(problemRepository.searchOpenAll(eq(NOW), isNull(), isNull(), isNull()))
                 .thenReturn(List.of(problem));
 
-        ProblemPageResponse response = service.getProblems(null, null, null, ProblemSort.POPULAR, 0, 20);
+        PageResponse<ProblemListItemResponse> response = service.getProblems(null, null, null, ProblemSort.POPULAR, 0, 20);
 
         assertEquals(1, response.content().size());
         verify(problemRepository, never())
@@ -183,7 +184,7 @@ class ProblemServiceTest {
                 eq(NOW), eq(Language.PYTHON), isNull(), isNull(), any(Pageable.class)))
                 .thenReturn(page);
 
-        ProblemPageResponse response = service.getProblems(Language.PYTHON, null, null, ProblemSort.DIFFICULTY, 0, 20);
+        PageResponse<ProblemListItemResponse> response = service.getProblems(Language.PYTHON, null, null, ProblemSort.DIFFICULTY, 0, 20);
 
         assertEquals(1, response.content().size());
         verify(problemRepository, never())
@@ -208,7 +209,7 @@ class ProblemServiceTest {
     void 정답률_오름차순은_제출0건을_맨_뒤로_보낸다() {
         stubAccuracyFixture();
 
-        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_ASC, 0, 20);
+        PageResponse<ProblemListItemResponse> response = service().getProblems(null, null, null, ProblemSort.ACCURACY_ASC, 0, 20);
 
         assertEquals(List.of(4L, 1L, 3L, 2L, 5L), ids(response));   // 33.3, 50.0, 100.0, (0건 최신순)
     }
@@ -217,7 +218,7 @@ class ProblemServiceTest {
     void 정답률_내림차순도_제출0건은_맨_뒤다() {
         stubAccuracyFixture();
 
-        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 0, 20);
+        PageResponse<ProblemListItemResponse> response = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 0, 20);
 
         assertEquals(List.of(3L, 1L, 4L, 2L, 5L), ids(response));   // 100.0, 50.0, 33.3, (0건 최신순)
     }
@@ -226,7 +227,7 @@ class ProblemServiceTest {
     void 정답률_정렬은_페이징을_메모리에서_처리한다() {
         stubAccuracyFixture();
 
-        ProblemPageResponse page1 = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 1, 2);
+        PageResponse<ProblemListItemResponse> page1 = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 1, 2);
 
         assertEquals(List.of(4L, 2L), ids(page1));
         assertEquals(1, page1.page());
@@ -248,7 +249,7 @@ class ProblemServiceTest {
     void 정답률_정렬_결과가_없으면_집계를_부르지_않고_빈_페이지다() {
         when(problemRepository.searchOpenAll(eq(NOW), isNull(), isNull(), isNull())).thenReturn(List.of());
 
-        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_ASC, 0, 20);
+        PageResponse<ProblemListItemResponse> response = service().getProblems(null, null, null, ProblemSort.ACCURACY_ASC, 0, 20);
 
         assertTrue(response.content().isEmpty());
         verify(submissionRepository, never()).aggregateStatsByProblemIds(any());
@@ -265,7 +266,7 @@ class ProblemServiceTest {
         when(submissionRepository.aggregateStatsByProblemIds(any())).thenReturn(List.of(
                 new StatsRow(1L, 7L, 1L, 3L)));   // 2번 문제는 제출 0건이라 행이 없다
 
-        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.LATEST, 0, 20);
+        PageResponse<ProblemListItemResponse> response = service().getProblems(null, null, null, ProblemSort.LATEST, 0, 20);
 
         assertEquals(7L, response.content().get(0).submissionCount());
         assertEquals(new BigDecimal("33.3"), response.content().get(0).acceptanceRate());
@@ -284,7 +285,7 @@ class ProblemServiceTest {
         when(submissionRepository.aggregateStatsByProblemIds(any())).thenReturn(List.of(
                 new StatsRow(1L, 4L, 2L, 4L)));   // 2/4 → 50.0
 
-        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.DIFFICULTY, 0, 20);
+        PageResponse<ProblemListItemResponse> response = service().getProblems(null, null, null, ProblemSort.DIFFICULTY, 0, 20);
 
         assertEquals(4L, response.content().get(0).submissionCount());
         assertEquals(new BigDecimal("50.0"), response.content().get(0).acceptanceRate());
@@ -294,7 +295,7 @@ class ProblemServiceTest {
     void 정답률_정렬_목록은_정렬에_쓴_집계를_재사용해_응답_필드를_채운다() {
         stubAccuracyFixture();
 
-        ProblemPageResponse response = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 0, 3);
+        PageResponse<ProblemListItemResponse> response = service().getProblems(null, null, null, ProblemSort.ACCURACY_DESC, 0, 3);
 
         assertEquals(List.of(3L, 1L, 4L), ids(response));
         assertEquals(new BigDecimal("100.0"), response.content().get(0).acceptanceRate());

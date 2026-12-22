@@ -347,14 +347,15 @@ public class SubmissionService {
         return SubmissionDetailResponse.from(submission);
     }
 
-    /** 세 점수 컬럼이 하나라도 null이면 AI 피드백이 아직 준비되지 않은 것으로 보고 비운다 — 컨트롤러가 202로 처리. */
-    public Optional<SubmissionFeedbackResponse> getFeedback(Long userId, Long submissionId) {
+    /**
+     * 피드백은 제출할 때 한 번만 만들고 나중에 다시 만들지 않는다. 그래서 점수가 비어 있으면 "준비 중"이 아니라
+     * AI 실패(또는 피드백 없음)다 — 202로 응답하면 프론트가 끝없이 다시 묻게 되므로, 200에 점수를 null로 두고
+     * {@code status=FAILED}로 알린다.
+     */
+    public SubmissionFeedbackResponse getFeedback(Long userId, Long submissionId) {
         Submission submission = submissionRepository.findByIdAndUserId(submissionId, userId)
                 .orElseThrow(() -> notFound(submissionId));
-        if (submission.aiScore() == null) {
-            return Optional.empty();
-        }
-        return Optional.of(SubmissionFeedbackResponse.from(submission));
+        return SubmissionFeedbackResponse.from(submission);
     }
 
     /** 없는 제출과 남의 제출을 같은 404로 응답한다 — 제출 id의 존재 여부를 노출하지 않기 위해. */

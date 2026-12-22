@@ -2,7 +2,8 @@ package com.cocky.cockyserver.domain.post.controller;
 
 import com.cocky.cockyserver.domain.post.dto.PostCreateRequest;
 import com.cocky.cockyserver.domain.post.dto.PostDetailResponse;
-import com.cocky.cockyserver.domain.post.dto.PostPageResponse;
+import com.cocky.cockyserver.domain.post.dto.PostListItemResponse;
+import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
 import com.cocky.cockyserver.domain.post.service.PostService;
 import com.cocky.cockyserver.global.security.UserPrincipal;
@@ -27,7 +28,7 @@ public class PostController {
     private final PostService postService;
 
     @GetMapping
-    public ResponseEntity<PostPageResponse> getPosts(
+    public ResponseEntity<PageResponse<PostListItemResponse>> getPosts(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) PostCategory category,
             @RequestParam(required = false) String keyword,

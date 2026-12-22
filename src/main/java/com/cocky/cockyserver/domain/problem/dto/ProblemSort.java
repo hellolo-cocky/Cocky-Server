@@ -1,5 +1,7 @@
 package com.cocky.cockyserver.domain.problem.dto;
 
+import java.util.Locale;
+
 public enum ProblemSort {
     LATEST,
     POPULAR,
@@ -15,7 +17,7 @@ public enum ProblemSort {
      * 알 수 없는 값은 IllegalArgumentException(→ 400 INVALID_REQUEST).
      */
     public static ProblemSort parse(String value) {
-        String normalized = value.strip().toUpperCase().replaceAll("\s*,\s*", "_");
+        String normalized = value.strip().toUpperCase(Locale.ROOT).replaceAll("\\s*,\\s*", "_");
         if (normalized.equals("CREATEDAT_DESC")) {
             return LATEST;
         }
