@@ -16,6 +16,9 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -108,6 +111,7 @@ public class LocalProcessExecutor implements CodeExecutor {
      */
     private ExecResult execute(Path workDir, String stdin, String... command) {
         ProcessBuilder pb = new ProcessBuilder(command).directory(workDir.toFile());
+        restrictEnvironment(pb);
         Process proc;
         try {
             proc = pb.start();
@@ -161,6 +165,17 @@ public class LocalProcessExecutor implements CodeExecutor {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    /** 실행에 꼭 필요한 환경변수만 남긴다. 나머지(DB 접속 정보, API 키 등 서버 설정)는 실행되는 코드에 넘기지 않는다. */
+    private static final Set<String> ALLOWED_ENV = Set.of(
+            "PATH", "HOME", "LANG", "LC_ALL", "TMPDIR",
+            // Windows(로컬 개발)에서 프로세스 실행에 필요한 값
+            "SYSTEMROOT", "TEMP", "TMP", "PATHEXT", "COMSPEC");
+
+    static void restrictEnvironment(ProcessBuilder pb) {
+        Map<String, String> env = pb.environment();
+        env.keySet().removeIf(key -> !ALLOWED_ENV.contains(key.toUpperCase(Locale.ROOT)));
     }
 
     private String pythonCmd() {

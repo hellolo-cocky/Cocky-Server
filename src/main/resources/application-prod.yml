@@ -1,0 +1,6 @@
+# prod 프로필 전용 설정. 운영에서는 API 문서(Swagger)를 노출하지 않는다.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
