@@ -56,7 +56,8 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(dataGsmOauthClient, userRepository, jwtProvider, "admin@gsm.hs.kr");
+        authService = new AuthService(dataGsmOauthClient, userRepository, jwtProvider, "admin@gsm.hs.kr",
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
     }
 
     private DataGsmUserInfoResponse eligibleStudent(Long id, String email) {

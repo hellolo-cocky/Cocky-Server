@@ -36,6 +36,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 @ExtendWith(MockitoExtension.class)
 class RankingBatchServiceTest {
@@ -61,13 +62,13 @@ class RankingBatchServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         rankingBatchService = new RankingBatchService(
-                rankingSnapshotRepository, submissionRepository, userRepository, roundRepository, clock);
+                rankingSnapshotRepository, submissionRepository, userRepository, roundRepository, clock, mock(PlatformTransactionManager.class));
     }
 
     private RankingBatchService rankingBatchServiceWithClock(LocalDateTime now) {
         Clock clock = Clock.fixed(now.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         return new RankingBatchService(
-                rankingSnapshotRepository, submissionRepository, userRepository, roundRepository, clock);
+                rankingSnapshotRepository, submissionRepository, userRepository, roundRepository, clock, mock(PlatformTransactionManager.class));
     }
 
     private User user(Long id, String name) {
@@ -185,7 +186,7 @@ class RankingBatchServiceTest {
                 .thenReturn(Optional.of(closedRound()));
         when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndRoundId(
                 PeriodType.TWO_DAY, ScopeType.SCHOOL, CLOSED_ROUND_ID))
-                .thenReturn(false);
+                .thenReturn(false, true);
         List<UserScoreAggregate> aggregates = List.of(aggregate(1L, "100.00"));
         when(submissionRepository.aggregateLatestScoreByUserForRound(CLOSED_ROUND_ID)).thenReturn(aggregates);
         when(userRepository.findAllById(any())).thenReturn(List.of(user(1L, "유저1")));

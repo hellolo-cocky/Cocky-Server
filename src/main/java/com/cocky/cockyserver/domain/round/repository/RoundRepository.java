@@ -26,10 +26,10 @@ public interface RoundRepository extends JpaRepository<Round, Long> {
 
     String HAS_PROBLEMS = "exists (select 1 from Problem p where p.round = r)";
 
-    @Query("select r from Round r where " + HAS_PROBLEMS + " order by r.roundDate desc")
+    @Query("select r from Round r left join fetch r.topic where " + HAS_PROBLEMS + " order by r.roundDate desc")
     List<Round> findRoundsWithProblemsOrderByRoundDateDesc(Pageable pageable);
 
-    @Query("select r from Round r where r.closeAt <= :now and " + HAS_PROBLEMS + " order by r.closeAt desc")
+    @Query("select r from Round r left join fetch r.topic where r.closeAt <= :now and " + HAS_PROBLEMS + " order by r.closeAt desc")
     List<Round> findClosedRoundsWithProblemsOrderByCloseAtDesc(@Param("now") LocalDateTime now, Pageable pageable);
 
     /** 토픽 로테이션 기준 "마지막 회차" — 문제가 있는 회차 중 가장 최근 날짜. */

@@ -66,7 +66,7 @@ public class RankingSnapshot {
     @Column(name = "`rank`", nullable = false)
     private Integer rank;
 
-    @Column(nullable = false, precision = 5, scale = 2)
+    @Column(nullable = false, precision = 8, scale = 2)
     private BigDecimal score;
 
     @Column(name = "calculated_at", nullable = false, updatable = false)

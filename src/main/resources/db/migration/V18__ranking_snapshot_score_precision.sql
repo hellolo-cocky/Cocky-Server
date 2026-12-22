@@ -1,0 +1,1 @@
+ALTER TABLE ranking_snapshot MODIFY COLUMN score DECIMAL(8, 2) NOT NULL;

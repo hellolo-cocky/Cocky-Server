@@ -20,6 +20,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -35,11 +37,14 @@ public class AuthService {
     private final UserRepository userRepository;
     private final JwtProvider jwtProvider;
     private final Set<String> adminEmails;
+    private final TransactionTemplate writeTransaction;
 
     public AuthService(DataGsmOauthClient dataGsmOauthClient,
                         UserRepository userRepository,
                         JwtProvider jwtProvider,
-                        @Value("${auth.admin-emails:}") String adminEmails) {
+                        @Value("${auth.admin-emails:}") String adminEmails,
+                        PlatformTransactionManager transactionManager) {
+        this.writeTransaction = new TransactionTemplate(transactionManager);
         this.dataGsmOauthClient = dataGsmOauthClient;
         this.userRepository = userRepository;
         this.jwtProvider = jwtProvider;
@@ -49,13 +54,20 @@ public class AuthService {
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    @Transactional
+    /**
+     * DataGSM 호출(외부 네트워크)은 트랜잭션 밖에서 하고, 사용자 저장만 짧은 트랜잭션으로 처리한다.
+     * 느린 외부 서버가 DB 연결을 붙잡지 않게 하기 위함이다.
+     */
     public SigninResponse signin(String code) {
         String dataGsmAccessToken = dataGsmOauthClient.exchangeToken(code);
         DataGsmUserInfoResponse userInfo = dataGsmOauthClient.fetchUserInfo(dataGsmAccessToken);
 
         validateSignupEligibility(userInfo);
 
+        return writeTransaction.execute(status -> saveUserAndIssueTokens(userInfo));
+    }
+
+    private SigninResponse saveUserAndIssueTokens(DataGsmUserInfoResponse userInfo) {
         User user = userRepository.findByDatagsmId(userInfo.id())
                 .map(existing -> syncProfile(existing, userInfo))
                 .orElseGet(() -> registerUser(userInfo));
