@@ -7,7 +7,9 @@ import com.cocky.cockyserver.domain.ranking.service.RankingBatchService;
 import com.cocky.cockyserver.domain.round.dto.RoundGenerationResult;
 import com.cocky.cockyserver.domain.round.service.RoundSchedulerService;
 import com.cocky.cockyserver.global.entity.PeriodType;
+import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -26,8 +28,10 @@ public class AdminController {
     private final AdminService adminService;
 
     @PostMapping("/scheduler/round-generation")
-    public ResponseEntity<RoundGenerationResult> triggerRoundGeneration() {
-        return ResponseEntity.ok(roundSchedulerService.triggerRoundGeneration());
+    public ResponseEntity<RoundGenerationResult> triggerRoundGeneration(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        // date를 생략하면 내일(일요일이면 스킵). 직접 넘기면 일요일·오늘도 만들고, 이미 있으면 빠진 문제만 채운다.
+        return ResponseEntity.ok(roundSchedulerService.triggerRoundGeneration(date));
     }
 
     @PostMapping("/scheduler/ranking-snapshot")

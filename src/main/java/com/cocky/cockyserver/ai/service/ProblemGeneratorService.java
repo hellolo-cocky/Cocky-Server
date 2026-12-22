@@ -190,7 +190,7 @@ public class ProblemGeneratorService implements ProblemGenerator {
                 return VerifyOutcome.fail("정답 코드 출력 불일치 — 기대=[%s] 실제=[%s]"
                         .formatted(visible(expected), visible(actual)));
             }
-            confirmed.add(new ExampleIo(ex.input(), r.stdout().strip()));
+            confirmed.add(new ExampleIo(ex.input(), r.stdout().stripTrailing()));
         }
         if (confirmed.isEmpty()) {
             return VerifyOutcome.fail("검증할 예제가 없음");
@@ -225,7 +225,7 @@ public class ProblemGeneratorService implements ProblemGenerator {
                 log.info("숨김 입력 폐기 — 실행 실패/타임아웃/빈 출력(timedOut={})", r.timedOut());
                 continue;
             }
-            confirmed.add(new ExampleIo(input, r.stdout().strip()));
+            confirmed.add(new ExampleIo(input, r.stdout().stripTrailing()));
         }
         if (confirmed.size() < MIN_HIDDEN_TESTS) {
             throw new IllegalStateException("숨김 테스트 부족 — 유효한 입력 %d개(최소 %d개 필요)"
@@ -315,6 +315,9 @@ public class ProblemGeneratorService implements ProblemGenerator {
             String answerCode = root.path("answerCode").asText("");
             if (statement.isBlank() || answerCode.isBlank()) {
                 throw new IllegalStateException("생성 JSON 필수 필드 누락");
+            }
+            if (title.isBlank() || title.length() > 200) {
+                throw new IllegalStateException("문제 제목이 비었거나 200자를 넘음");
             }
             List<String> missingSections = StatementFormat.missingSections(statement);
             if (!missingSections.isEmpty()) {

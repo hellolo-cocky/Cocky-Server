@@ -10,6 +10,9 @@ public interface AiGenerationLogRepository extends JpaRepository<AiGenerationLog
     /** 최근 성공 로그의 subtype만 뽑아 스케줄러가 pastTypes(중복 방지 힌트)로 쓴다. */
     List<AiGenerationLog> findTop30BySubtypeIsNotNullOrderByCreatedAtDesc();
 
+    /** 빠진 문제를 채울 때 같은 회차의 세부 유형(subtype)을 그대로 이어 쓰려고 조회한다. */
+    java.util.Optional<AiGenerationLog> findFirstByRoundIdAndSubtypeIsNotNullOrderByIdAsc(Long roundId);
+
     /** 관리자 화면에 노출할 최근 실패 로그. */
     List<AiGenerationLog> findTop50ByStatusOrderByCreatedAtDesc(GenerationStatus status);
 }

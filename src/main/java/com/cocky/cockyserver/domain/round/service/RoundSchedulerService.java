@@ -28,6 +28,9 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +53,9 @@ public class RoundSchedulerService {
 
     private static final Logger log = LoggerFactory.getLogger(RoundSchedulerService.class);
 
+    /** problem.title 컬럼 길이. */
+    private static final int MAX_TITLE_LENGTH = 200;
+
     private final RoundRepository roundRepository;
     private final TopicRepository topicRepository;
     private final ProblemRepository problemRepository;
@@ -57,6 +63,7 @@ public class RoundSchedulerService {
     private final AiGenerationLogRepository aiGenerationLogRepository;
     private final ProblemGenerator problemGenerator;
     private final Clock clock;
+    private final AtomicBoolean generating = new AtomicBoolean(false);
     private final TransactionTemplate readOnlyTransaction;
     private final TransactionTemplate writeTransaction;
 
@@ -82,27 +89,51 @@ public class RoundSchedulerService {
         triggerRoundGeneration();
     }
 
+    /** 23시 생성에서 빠진 문제(일부 실패)를 한 번 더 채운다. 이미 9문제가 다 있으면 아무것도 하지 않는다. */
+    @Scheduled(cron = "0 30 23 * * *", zone = "Asia/Seoul")
+    public void scheduledFillMissing() {
+        triggerRoundGeneration();
+    }
+
+    /** 날짜를 지정하지 않으면 내일 회차(일요일이면 스킵). 스케줄러 경로. */
+    public RoundGenerationResult triggerRoundGeneration() {
+        return triggerRoundGeneration(null);
+    }
+
     /**
      * 실제 회차 생성 로직. 크론뿐 아니라 관리자 트리거 API·단위 테스트에서도 직접 호출한다.
+     *
+     * <p>{@code date}를 직접 넘기면 일요일·오늘 날짜도 만들 수 있다. 회차가 이미 있으면 빠진
+     * 언어×난이도 조합만 채운다.
      */
-    public RoundGenerationResult triggerRoundGeneration() {
-        LocalDate targetDate = LocalDate.now(clock).plusDays(1);
-        if (targetDate.getDayOfWeek() == DayOfWeek.SUNDAY) {
+    public RoundGenerationResult triggerRoundGeneration(LocalDate date) {
+        LocalDate targetDate = date != null ? date : LocalDate.now(clock).plusDays(1);
+        if (date == null && targetDate.getDayOfWeek() == DayOfWeek.SUNDAY) {
             log.info("스케줄러: {}는 일요일 — 출제 스킵", targetDate);
             return RoundGenerationResult.skipped(targetDate, "일요일은 출제/제출이 비활성입니다.");
         }
 
+        // 23:00 생성이 길어져 23:30 보충과 겹치면 같은 조합이 두 번 만들어진다 — 동시에 하나만 돈다.
+        if (!generating.compareAndSet(false, true)) {
+            log.info("스케줄러: 이미 회차 생성이 진행 중 — {} 요청 스킵", targetDate);
+            return RoundGenerationResult.skipped(targetDate, "다른 회차 생성이 진행 중입니다.");
+        }
+        try {
+            return generateRound(targetDate);
+        } finally {
+            generating.set(false);
+        }
+    }
+
+    private RoundGenerationResult generateRound(LocalDate targetDate) {
         Plan plan = readOnlyTransaction.execute(status -> planNextRound(targetDate));
         if (plan == null) {
             return RoundGenerationResult.skipped(targetDate, "해당 날짜 라운드가 이미 존재합니다.");
         }
 
-        GenerationRequest request = GenerationRequest.fullRound(
-                plan.topic().getName(), plan.roundSubtype(), plan.pastTypes(), plan.pastStatements());
-
         GenerationOutcome outcome;
         try {
-            outcome = problemGenerator.generate(request);
+            outcome = generate(plan);
         } catch (RuntimeException e) {
             // ai.port.ProblemGenerator 계약상 조합 단위 실패는 예외 없이
             // GenerationOutcome.failures()로 흡수된다 — 여기까지 예외가 올라오면
@@ -114,13 +145,32 @@ public class RoundSchedulerService {
         return writeTransaction.execute(status -> persist(targetDate, plan, outcome));
     }
 
+    /** 전체 조합이면 한 번에, 빠진 조합만 채우는 경우엔 조합별로 생성기를 호출한다. */
+    private GenerationOutcome generate(Plan plan) {
+        if (plan.missing() == null) {
+            return problemGenerator.generate(GenerationRequest.fullRound(
+                    plan.topic().getName(), plan.roundSubtype(), plan.pastTypes(), plan.pastStatements()));
+        }
+        List<GenerationItem> items = new ArrayList<>();
+        for (Combo combo : plan.missing()) {
+            GenerationRequest request = new GenerationRequest(
+                    List.of(combo.language()), List.of(combo.difficulty()), plan.topic().getName(),
+                    plan.roundSubtype(), plan.pastTypes(), plan.pastStatements());
+            items.addAll(problemGenerator.generate(request).items());
+        }
+        return new GenerationOutcome(items);
+    }
+
     /** 오늘 라운드 중복 여부 확인, 다음 주제 결정, pastTypes/pastStatements 수집 — 짧은 읽기 트랜잭션. */
     private Plan planNextRound(LocalDate targetDate) {
         Optional<Round> existing = roundRepository.findByRoundDate(targetDate);
         if (existing.isPresent()) {
             Round round = existing.get();
-            // 재사용 판단: 비활성 + 문제 0개 = 이전 전체 실패로 남은 빈 회차. 그 외는 기존처럼 skip.
-            if (round.isActive() || problemRepository.existsByRoundId(round.getId())) {
+            if (problemRepository.existsByRoundId(round.getId())) {
+                return planFillMissing(round);
+            }
+            // 재사용 판단: 비활성 + 문제 0개 = 이전 전체 실패로 남은 빈 회차. 활성인데 비어 있으면 건드리지 않는다.
+            if (round.isActive()) {
                 log.info("스케줄러: {} 라운드가 이미 존재 — 스킵", targetDate);
                 return null;
             }
@@ -137,6 +187,35 @@ public class RoundSchedulerService {
         return buildPlan(topic, null);
     }
 
+    /** 이미 문제가 있는 회차: 9개 조합 중 빠진 것만 채운다. 다 있으면 null(스킵). */
+    private Plan planFillMissing(Round round) {
+        Set<Combo> present = problemRepository.findByRoundIdOrderByIdAsc(round.getId()).stream()
+                .map(p -> new Combo(
+                        com.cocky.cockyserver.ai.dto.Language.valueOf(p.getLanguage().name()),
+                        com.cocky.cockyserver.ai.dto.Difficulty.valueOf(p.getDifficulty().name())))
+                .collect(Collectors.toSet());
+        List<Combo> missing = new ArrayList<>();
+        for (com.cocky.cockyserver.ai.dto.Language lang : com.cocky.cockyserver.ai.dto.Language.values()) {
+            for (com.cocky.cockyserver.ai.dto.Difficulty diff : com.cocky.cockyserver.ai.dto.Difficulty.values()) {
+                Combo combo = new Combo(lang, diff);
+                if (!present.contains(combo)) {
+                    missing.add(combo);
+                }
+            }
+        }
+        if (missing.isEmpty()) {
+            log.info("스케줄러: {} 라운드에 9문제가 모두 있음 — 스킵", round.getRoundDate());
+            return null;
+        }
+        log.info("스케줄러: {} 라운드(id={})에 빠진 {}개 조합만 채움: {}", round.getRoundDate(), round.getId(),
+                missing.size(), missing);
+        Plan base = buildPlan(round.getTopic(), round.getId());
+        String subtype = aiGenerationLogRepository.findFirstByRoundIdAndSubtypeIsNotNullOrderByIdAsc(round.getId())
+                .map(AiGenerationLog::getSubtype)
+                .orElse(base.roundSubtype());
+        return new Plan(base.topic(), subtype, base.pastTypes(), base.pastStatements(), round.getId(), missing);
+    }
+
     /** reusedRoundId가 null이면 새 회차, 아니면 해당 빈 회차를 재사용하는 계획. */
     private Plan buildPlan(Topic topic, Long reusedRoundId) {
         List<String> pastTypes = aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc().stream()
@@ -147,7 +226,7 @@ public class RoundSchedulerService {
                 .toList();
 
         String roundSubtype = pickRoundSubtype(topic.getName(), pastTypes);
-        return new Plan(topic, roundSubtype, pastTypes, pastStatements, reusedRoundId);
+        return new Plan(topic, roundSubtype, pastTypes, pastStatements, reusedRoundId, null);
     }
 
     private String pickRoundSubtype(String topicName, List<String> pastTypes) {
@@ -195,8 +274,15 @@ public class RoundSchedulerService {
         int successCount = 0;
         for (int i = 0; i < items.size(); i++) {
             GenerationItem item = items.get(i);
-            int sequenceNo = i + 1;
-            if (item.success()) {
+            int sequenceNo = plan.missing() == null ? i + 1 : fullOrderSequence(item);
+            String invalid = item.success() ? invalidReason(item.problem()) : null;
+            if (invalid != null) {
+                // 제목이 비었거나 길이 초과 — 이 문제만 실패로 남기고(다음 보충 시도에서 다시 채운다) 나머지는 저장한다.
+                log.error("스케줄러: {} 회차 {}/{} 문제 저장 불가 — {}", targetDate, item.language(),
+                        item.difficulty(), invalid);
+                failures.add(GenerationItem.failure(item.language(), item.difficulty(), item.attempts(), invalid));
+                aiGenerationLogRepository.save(AiGenerationLog.failure(round, sequenceNo, invalid, item.attempts()));
+            } else if (item.success()) {
                 saveSuccess(round, sequenceNo, item);
                 successCount++;
             } else {
@@ -220,6 +306,23 @@ public class RoundSchedulerService {
         return RoundGenerationResult.completed(targetDate, successCount, failures.size());
     }
 
+    /** 9개 조합 순서(언어 → 난이도)에서 이 항목의 sequence_no(1~9). */
+    private static int fullOrderSequence(GenerationItem item) {
+        return item.language().ordinal() * com.cocky.cockyserver.ai.dto.Difficulty.values().length
+                + item.difficulty().ordinal() + 1;
+    }
+
+    private static String invalidReason(GeneratedProblem problem) {
+        String title = problem.title();
+        if (title == null || title.isBlank()) {
+            return "문제 제목이 비어 있음";
+        }
+        if (title.length() > MAX_TITLE_LENGTH) {
+            return "문제 제목이 " + MAX_TITLE_LENGTH + "자를 넘음(" + title.length() + "자)";
+        }
+        return null;
+    }
+
     private void saveSuccess(Round round, int sequenceNo, GenerationItem item) {
         GeneratedProblem generated = item.problem();
         Problem problem = new Problem(round, generated.title(), generated.statement(),
@@ -239,8 +342,15 @@ public class RoundSchedulerService {
                 AiGenerationLog.success(round, problem, sequenceNo, generated.subtype(), item.attempts()));
     }
 
-    /** reusedRoundId: 전체 실패로 남은 빈 비활성 회차를 재사용할 때만 non-null. */
+    private record Combo(com.cocky.cockyserver.ai.dto.Language language,
+                         com.cocky.cockyserver.ai.dto.Difficulty difficulty) {
+    }
+
+    /**
+     * reusedRoundId: 기존 회차를 재사용할 때만 non-null(전체 실패로 남은 빈 회차 또는 빠진 문제 보충).
+     * missing: 빠진 조합만 채울 때의 대상 목록, null이면 9개 전체.
+     */
     private record Plan(Topic topic, String roundSubtype, List<String> pastTypes, List<String> pastStatements,
-                        Long reusedRoundId) {
+                        Long reusedRoundId, List<Combo> missing) {
     }
 }

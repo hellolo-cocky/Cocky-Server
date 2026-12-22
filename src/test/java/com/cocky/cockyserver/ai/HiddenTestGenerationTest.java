@@ -95,6 +95,27 @@ class HiddenTestGenerationTest {
     }
 
     @Test
+    void 출력_첫_줄의_앞_공백은_보존한다() {
+        // 별 피라미드처럼 첫 줄이 공백으로 시작하는 문제 — strip()이면 앞 공백이 사라져 정답이 오답 처리된다.
+        CodeExecutor padded = new FakeExecutor() {
+            @Override
+            public ExecResult run(ExecRequest r) {
+                String[] p = r.stdin().strip().split("\\s+");
+                return ExecResult.ok("  " + (Long.parseLong(p[0]) + Long.parseLong(p[1])) + "\n");
+            }
+        };
+        FixedClient client = new FixedClient(props, json(
+                List.of(Map.of("input", "1 2", "output", "  3"), Map.of("input", "10 20", "output", "  30")),
+                List.of("0 0", "5 5", "100 200", "7 8")));
+
+        GenerationItem item = generate(client, (FakeExecutor) padded);
+
+        assertTrue(item.success(), item.failReason());
+        assertEquals("  3", item.problem().examples().get(0).output());
+        assertEquals("  0", item.problem().hiddenTests().get(0).output());
+    }
+
+    @Test
     void 숨김_정답은_AI가_아니라_정답_코드_실행_결과로_확정된다() {
         FixedClient client = new FixedClient(props, json(EXAMPLES,
                 List.of("0 0", "5 5", "100 200", "999999999 1", "7 8")));
