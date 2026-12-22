@@ -323,8 +323,8 @@ class SubmissionServiceTest {
     }
 
     @Test
-    void code가_64KB를_넘으면_InputTooLarge이고_DB와_엔진을_건드리지_않는다() {
-        SubmissionRequest tooLarge = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(64 * 1024 + 1), false);
+    void code가_60KB를_넘으면_InputTooLarge이고_DB와_엔진을_건드리지_않는다() {
+        SubmissionRequest tooLarge = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(60 * 1024 + 1), false);
 
         assertThrows(InputTooLargeException.class, () -> submissionService.submit(USER_ID, tooLarge));
 
@@ -340,10 +340,10 @@ class SubmissionServiceTest {
     }
 
     @Test
-    void code가_정확히_64KB면_크기_검사를_통과한다() {
+    void code가_정확히_60KB면_크기_검사를_통과한다() {
         // 크기 검사를 통과하면 다음 단계(문제 조회)로 넘어가므로 ProblemNotFound가 나야 한다.
         when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.empty());
-        SubmissionRequest exact = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(64 * 1024), false);
+        SubmissionRequest exact = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(60 * 1024), false);
 
         assertThrows(ProblemNotFoundException.class, () -> submissionService.submit(USER_ID, exact));
     }

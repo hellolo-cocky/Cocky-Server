@@ -96,7 +96,8 @@ public class ProblemService {
     public ProblemPageResponse getProblems(Language language, Difficulty difficulty, String keyword,
                                             ProblemSort sort, int page, int size) {
         LocalDateTime now = LocalDateTime.now(clock);
-        Pageable pageable = PageRequest.of(page, size);
+        // page<0, size<=0이면 PageRequest가 예외를 던져 500이 났다 — 게시판처럼 범위를 맞추고 size는 최대 100.
+        Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
         Page<Problem> problems;
         Map<Long, ProblemSubmissionStats> stats;
         if (sort == ProblemSort.ACCURACY_ASC || sort == ProblemSort.ACCURACY_DESC || sort == ProblemSort.POPULAR) {

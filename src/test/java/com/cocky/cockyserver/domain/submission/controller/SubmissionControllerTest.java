@@ -52,11 +52,11 @@ class SubmissionControllerTest {
     }
 
     @Test
-    void code가_64KB를_넘으면_400이고_엔진을_호출하지_않는다() throws Exception {
+    void code가_60KB를_넘으면_400이고_엔진을_호출하지_않는다() throws Exception {
         mockMvc.perform(post("/api/v1/submissions")
                         .header(HttpHeaders.AUTHORIZATION, bearer)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body("a".repeat(64 * 1024 + 1))))
+                        .content(body("a".repeat(60 * 1024 + 1))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
 

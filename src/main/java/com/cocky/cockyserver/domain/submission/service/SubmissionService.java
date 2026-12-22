@@ -107,8 +107,8 @@ public class SubmissionService {
     }
 
     public SubmissionResponse submit(Long userId, SubmissionRequest request) {
-        // DB·채점 엔진을 건드리기 전에 막는다 — 64KB 초과 코드는 사용자 입력 오류(400)이지 채점 서버 오류(502)가 아니다.
-        InputSizeGuard.requireWithinLimit("code", request.code());
+        // DB·채점 엔진을 건드리기 전에 막는다 — 60KB 초과 코드는 사용자 입력 오류(400)이지 채점 서버 오류(502)가 아니다.
+        InputSizeGuard.requireWithinLimit("code", request.code(), InputSizeGuard.MAX_SUBMISSION_CODE_BYTES);
         // 제출 시각은 요청을 받은 시점으로 고정한다 — 채점·AI 호출이 자정을 넘겨도 그날 제출로 남는다.
         LocalDateTime submittedAt = LocalDateTime.now(clock);
         rateLimiter.checkSubmit(userId);
