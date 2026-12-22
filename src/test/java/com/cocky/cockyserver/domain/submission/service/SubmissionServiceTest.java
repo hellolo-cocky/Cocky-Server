@@ -181,6 +181,51 @@ class SubmissionServiceTest {
         verify(submissionRepository).markPreviousNotLatest(USER_ID, problem.getId());
     }
 
+    private void stubAcSubmit(Problem problem, User user) {
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem));
+        when(problemRepository.getReferenceById(any())).thenReturn(problem);
+        when(testCaseRepository.findByProblemIdOrderByIdAsc(any()))
+                .thenReturn(List.of(new TestCase(problem, "1", "1", true)));
+        when(judgeService.judge(any())).thenReturn(new JudgeResult(Verdict.AC, 1, 1, 50, 1024));
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(user);
+        when(submissionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private Submission previousWithFeedback(User user, Problem problem, String code) {
+        Submission prev = new Submission(user, problem, Language.PYTHON, code, false);
+        prev.updateResult(Verdict.AC, new BigDecimal("98.00"));
+        prev.applyFeedback(new BigDecimal("9.00"), new BigDecimal("8.50"), new BigDecimal("7.00"), "이전 코멘트");
+        return prev;
+    }
+
+    @Test
+    void 같은_코드를_다시_제출하면_이전_AI_점수를_재사용하고_AI를_부르지_않는다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem, "print(1)")));
+
+        SubmissionResponse response = submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        // HARD 기본 70 + 9 + 8.5 + 7
+        assertEquals(new BigDecimal("94.50"), response.score());
+        verifyNoInteractions(instantFeedbackProvider);
+    }
+
+    @Test
+    void 대소문자만_다른_코드는_같은_코드로_보지_않고_AI를_새로_부른다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem, "PRINT(1)")));
+
+        submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        verify(instantFeedbackProvider).evaluate(any());
+    }
+
     @Test
     void nonAcVerdictScoresZero() {
         Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);

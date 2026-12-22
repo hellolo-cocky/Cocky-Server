@@ -60,6 +60,9 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
 
     Optional<Submission> findByIdAndUserId(Long id, Long userId);
 
+    /** 같은 코드 재제출 시 AI 피드백을 재사용하려고 이전 제출(피드백이 있는 것만)을 최신순으로 조회한다. */
+    List<Submission> findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(Long userId, Long problemId);
+
     interface SubmissionHistoryRow {
         Long getSubmissionId();
         Long getProblemId();
