@@ -48,7 +48,19 @@ class PromptTemplatesTest {
         String p = PromptTemplates.INSTANT_SYSTEM;
 
         assertThat(p).contains("10점", "감점 이유를 반드시", "6~8점", "5점 이하",
-                "짧다는 이유로 감점하지 않는다", "특별한 기법이", "하드코딩");
+                "짧다는 이유로 감점하지 않는다", "하드코딩");
+    }
+
+    @Test
+    void 풀이_독창성은_표준_풀이_7_8점_기준이고_공통_10점_기준의_예외다() {
+        String p = PromptTemplates.INSTANT_SYSTEM;
+
+        assertThat(p).contains("풀이 독창성(공통 기준의 예외)",
+                "9~10점: 남다른 관찰이나 접근", "7~8점: 잘 알려진 표준 풀이", "6점 이하: 불필요하게 복잡하거나 하드코딩",
+                "풀이 독창성은 이 공통 기준의 예외", "혼내는 말투를 쓰지 말고", "표준적인 풀이라 8점",
+                "점수와 comment가 어긋나면 안 된다");
+        // 이름은 프론트가 그대로 쓰므로 그대로여야 하고, JSON 항목 이름도 바뀌지 않는다.
+        assertThat(p).contains("\"category\": \"풀이 독창성\"");
     }
 
     @Test
