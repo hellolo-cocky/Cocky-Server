@@ -20,7 +20,7 @@ import org.springframework.data.domain.PageRequest;
  * 채우므로 JpaAuditingConfig를 가져온다(없으면 다른 테스트의 실행 순서에 따라 NOT NULL로 실패한다).
  */
 @DataJpaTest
-@Import(JpaAuditingConfig.class)
+@Import({JpaAuditingConfig.class, com.cocky.cockyserver.global.config.ClockConfig.class})
 class PostRepositoryTest {
 
     @Autowired
