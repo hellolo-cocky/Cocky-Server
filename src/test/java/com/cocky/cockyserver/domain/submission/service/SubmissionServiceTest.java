@@ -227,6 +227,23 @@ class SubmissionServiceTest {
     }
 
     @Test
+    void 컴파일_에러면_에러_메시지와_통과_개수를_저장한다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(judgeService.judge(any()))
+                .thenReturn(new JudgeResult(Verdict.CE, 0, 3, null, null, "Main.java:1: error: ';' expected"));
+        ArgumentCaptor<Submission> captor = ArgumentCaptor.forClass(Submission.class);
+        when(submissionRepository.save(captor.capture())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        assertEquals("Main.java:1: error: ';' expected", captor.getValue().getCompileOutput());
+        assertEquals(0, captor.getValue().getPassedCount());
+        assertEquals(3, captor.getValue().getTotalCount());
+    }
+
+    @Test
     void nonAcVerdictScoresZero() {
         Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
         User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);

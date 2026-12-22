@@ -248,6 +248,8 @@ public class SubmissionService {
             finalScore = baseScore;
         }
         submission.updateResult(judgeResult.verdict(), finalScore);
+        submission.recordJudgeDetail(judgeResult.verdict() == Verdict.CE ? judgeResult.compileOutput() : null,
+                judgeResult.passedCount(), judgeResult.totalCount());
 
         submissionRepository.save(submission);
 
