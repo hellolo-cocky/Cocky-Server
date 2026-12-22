@@ -21,6 +21,7 @@ public class JwtProvider {
 
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_TYPE = "typ";
+    private static final String CLAIM_SESSION = "sid";
     private static final String TYPE_ACCESS = "access";
     private static final String TYPE_REFRESH = "refresh";
 
@@ -35,14 +36,23 @@ public class JwtProvider {
     }
 
     public String generateAccessToken(Long userId, Role role) {
-        return buildToken(userId, TYPE_ACCESS, role, accessExpirationMs);
+        return buildToken(userId, TYPE_ACCESS, role, accessExpirationMs, null);
+    }
+
+    /** 로그인 세션(기기) id를 "sid" 클레임에 담는다 — 로그아웃 때 그 기기의 refresh token만 지우려는 용도. */
+    public String generateAccessToken(Long userId, Role role, Long sessionId) {
+        return buildToken(userId, TYPE_ACCESS, role, accessExpirationMs, sessionId);
     }
 
     public String generateRefreshToken(Long userId) {
-        return buildToken(userId, TYPE_REFRESH, null, refreshExpirationMs);
+        return buildToken(userId, TYPE_REFRESH, null, refreshExpirationMs, null);
     }
 
-    private String buildToken(Long userId, String type, Role role, long expirationMs) {
+    public long refreshExpirationMs() {
+        return refreshExpirationMs;
+    }
+
+    private String buildToken(Long userId, String type, Role role, long expirationMs, Long sessionId) {
         Date now = new Date();
         var builder = Jwts.builder()
                 .subject(String.valueOf(userId))
@@ -51,6 +61,13 @@ public class JwtProvider {
                 .expiration(new Date(now.getTime() + expirationMs));
         if (role != null) {
             builder.claim(CLAIM_ROLE, role.name());
+        }
+        if (sessionId != null) {
+            builder.claim(CLAIM_SESSION, sessionId);
+        }
+        if (TYPE_REFRESH.equals(type)) {
+            // 같은 초에 같은 사용자가 두 번 로그인해도 토큰(→ 해시)이 겹치지 않게 한다.
+            builder.id(java.util.UUID.randomUUID().toString());
         }
         return builder.signWith(secretKey).compact();
     }
@@ -69,6 +86,12 @@ public class JwtProvider {
 
     public Long getUserId(Claims claims) {
         return Long.valueOf(claims.getSubject());
+    }
+
+    /** access 토큰의 로그인 세션 id. 세션 도입 전에 발급된 토큰에는 없어 null. */
+    public Long getSessionId(Claims claims) {
+        Number sid = claims.get(CLAIM_SESSION, Number.class);
+        return sid == null ? null : sid.longValue();
     }
 
     public Role getRole(Claims claims) {

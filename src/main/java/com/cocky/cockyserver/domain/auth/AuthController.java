@@ -37,7 +37,7 @@ public class AuthController {
 
     @PostMapping("/signout")
     public ResponseEntity<Void> signout(@AuthenticationPrincipal UserPrincipal principal) {
-        authService.signout(principal.userId());
+        authService.signout(principal.userId(), principal.sessionId());
         return ResponseEntity.ok().build();
     }
 }

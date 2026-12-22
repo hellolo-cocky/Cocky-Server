@@ -64,7 +64,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private void authenticate(Claims claims, HttpServletRequest request) {
         Long userId = jwtProvider.getUserId(claims);
         Role role = jwtProvider.getRole(claims);
-        UserPrincipal principal = new UserPrincipal(userId, role);
+        UserPrincipal principal = new UserPrincipal(userId, role, jwtProvider.getSessionId(claims));
         List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
 
         UsernamePasswordAuthenticationToken authentication =

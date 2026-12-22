@@ -27,6 +27,24 @@ class JwtProviderTest {
     }
 
     @Test
+    void 세션_id가_access_토큰에_담기고_없으면_null이다() {
+        JwtProvider jwtProvider = new JwtProvider(new JwtProperties(SECRET, 3_600_000L, 1_209_600_000L));
+
+        Claims withSession = jwtProvider.parseClaims(jwtProvider.generateAccessToken(42L, Role.STUDENT, 7L));
+        Claims withoutSession = jwtProvider.parseClaims(jwtProvider.generateAccessToken(42L, Role.STUDENT));
+
+        assertEquals(7L, jwtProvider.getSessionId(withSession));
+        assertEquals(null, jwtProvider.getSessionId(withoutSession));
+    }
+
+    @Test
+    void 같은_사용자가_같은_초에_발급받아도_refresh_토큰은_서로_다르다() {
+        JwtProvider jwtProvider = new JwtProvider(new JwtProperties(SECRET, 3_600_000L, 1_209_600_000L));
+
+        assertFalse(jwtProvider.generateRefreshToken(42L).equals(jwtProvider.generateRefreshToken(42L)));
+    }
+
+    @Test
     void refreshTokenIsNotTreatedAsAccessToken() {
         JwtProvider jwtProvider = new JwtProvider(new JwtProperties(SECRET, 3_600_000L, 1_209_600_000L));
 
