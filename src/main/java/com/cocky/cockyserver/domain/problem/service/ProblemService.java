@@ -81,7 +81,7 @@ public class ProblemService {
         Problem problem = problemRepository
                 .findOpenById(problemId, LocalDateTime.now(clock))
                 .orElseThrow(() -> new ProblemNotFoundException("존재하지 않는 문제입니다. problemId=" + problemId));
-        JudgeLimits limits = judgeService.defaultLimits();
+        JudgeLimits limits = judgeService.limitsFor(problem.getLanguage());
         return ProblemDetailResponse.of(problem,
                 submissionRepository.aggregateStatsByProblemId(problem.getId()),
                 limits.timeLimitMs(),

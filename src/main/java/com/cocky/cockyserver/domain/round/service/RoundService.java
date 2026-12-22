@@ -26,14 +26,14 @@ public class RoundService {
     @Transactional(readOnly = true)
     public java.util.Optional<Round> findCurrentActiveRound() {
         LocalDateTime now = LocalDateTime.now(clock);
-        return roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(now, now);
+        return roundRepository.findOpenRound(now);
     }
 
     /** 다른 도메인 서비스에서 "현재 열려있는 회차" 엔티티가 필요할 때 재사용한다. */
     @Transactional(readOnly = true)
     public Round getCurrentActiveRound() {
         LocalDateTime now = LocalDateTime.now(clock);
-        return roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(now, now)
+        return roundRepository.findOpenRound(now)
                 .orElseThrow(() -> new RoundNotFoundException("현재 열려있는 회차가 없습니다."));
     }
 }

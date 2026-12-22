@@ -182,7 +182,7 @@ public class FeedbackService {
      */
     private Optional<PeriodWindow> resolveWindow(FeedbackPeriod period, LocalDateTime now) {
         return switch (period) {
-            case ROUND -> roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(now, now)
+            case ROUND -> roundRepository.findOpenRound(now)
                     .or(() -> roundRepository.findTopClosedRoundWithProblems(now))
                     .map(r -> new PeriodWindow(r.getOpenAt(), r.getCloseAt()));
             case WEEKLY -> {

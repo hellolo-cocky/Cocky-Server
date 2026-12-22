@@ -12,6 +12,7 @@ import com.cocky.cockyserver.domain.submission.judge.RunRequest;
 import com.cocky.cockyserver.domain.submission.judge.RunResult;
 import com.cocky.cockyserver.domain.submission.judge.RunStatus;
 import com.cocky.cockyserver.infra.judge.JudgeProperties;
+import com.cocky.cockyserver.infra.judge.LanguageLimitPolicy;
 import com.cocky.cockyserver.infra.runner.dto.RunnerJudgeRequest;
 import com.cocky.cockyserver.infra.runner.dto.RunnerJudgeResponse;
 import com.cocky.cockyserver.infra.runner.dto.RunnerRunRequest;
@@ -33,7 +34,7 @@ import org.springframework.web.client.RestClientResponseException;
  * 채점하므로 호출이 1회다.
  *
  * <p>runner의 verdict/status를 Cocky의 {@link Verdict}/{@link RunStatus}로 바꾸는 변환은 이
- * 클래스 안에서만 한다 — MLE는 Cocky에 대응 값이 없어 RE로 접는다(DB ENUM 유지). runner 쪽
+ * 클래스 안에서만 한다 — MLE는 {@code runner.report-mle=true}일 때만 MLE로 내리고, 기본은 RE로 접는다. runner 쪽
  * 오류(401/400/429/500), 타임아웃, 연결 실패, 빈/계약 밖 응답은 전부 {@link JudgeExecutionException}
  * (502)이며 성공으로 위장하지 않는다.
  *
@@ -52,12 +53,23 @@ public class RunnerJudgeAdapter implements JudgeService {
     /** 공정(FIFO) 세마포어 — runner는 자리가 없으면 대기 없이 429를 주므로 이쪽에서 줄을 세운다. */
     private final Semaphore slots;
     private final long queueWaitMs;
+    private final boolean reportMle;
 
     public RunnerJudgeAdapter(RestClient restClient, JudgeProperties properties) {
         this(restClient, properties, 2, 20000);
     }
 
     public RunnerJudgeAdapter(RestClient restClient, JudgeProperties properties, int maxConcurrent, long queueWaitMs) {
+        this(restClient, properties, maxConcurrent, queueWaitMs, false);
+    }
+
+    /**
+     * @param reportMle true면 runner의 MLE를 MLE로 그대로 내려주고, false(기본)면 예전처럼 RE로 접는다.
+     *                  프론트가 MLE 문구를 준비하기 전에는 false로 둬서 기존 화면이 그대로 동작하게 한다.
+     */
+    public RunnerJudgeAdapter(RestClient restClient, JudgeProperties properties, int maxConcurrent, long queueWaitMs,
+                              boolean reportMle) {
+        this.reportMle = reportMle;
         this.restClient = restClient;
         this.properties = properties;
         this.slots = new Semaphore(Math.max(1, maxConcurrent), true);
@@ -70,13 +82,19 @@ public class RunnerJudgeAdapter implements JudgeService {
     }
 
     @Override
+    public JudgeLimits limitsFor(Language language) {
+        return new JudgeLimits(LanguageLimitPolicy.timeLimitMs(language, properties.defaultTimeLimitMs()),
+                properties.defaultMemoryLimitKb());
+    }
+
+    @Override
     public JudgeResult judge(JudgeRequest request) {
         List<RunnerJudgeRequest.TestCase> testCases = request.cases().stream()
                 .map(c -> new RunnerJudgeRequest.TestCase(c.input(), c.expectedOutput()))
                 .toList();
         RunnerJudgeRequest body = new RunnerJudgeRequest(
                 toRunnerLanguage(request.language()), request.code(),
-                properties.defaultTimeLimitMs(), properties.defaultMemoryLimitKb(), testCases);
+                limitsFor(request.language()).timeLimitMs(), properties.defaultMemoryLimitKb(), testCases);
 
         RunnerJudgeResponse response = post(JUDGE_PATH, body, RunnerJudgeResponse.class);
 
@@ -91,7 +109,7 @@ public class RunnerJudgeAdapter implements JudgeService {
     public RunResult run(RunRequest request) {
         RunnerRunRequest body = new RunnerRunRequest(
                 toRunnerLanguage(request.language()), request.code(), request.stdin(),
-                properties.defaultTimeLimitMs(), properties.defaultMemoryLimitKb());
+                limitsFor(request.language()).timeLimitMs(), properties.defaultMemoryLimitKb());
 
         RunnerRunResponse response = post(RUN_PATH, body, RunnerRunResponse.class);
 
@@ -151,7 +169,8 @@ public class RunnerJudgeAdapter implements JudgeService {
             case "AC" -> Verdict.AC;
             case "WA" -> Verdict.WA;
             case "TLE" -> Verdict.TLE;
-            case "RE", "MLE" -> Verdict.RE;
+            case "RE" -> Verdict.RE;
+            case "MLE" -> reportMle ? Verdict.MLE : Verdict.RE;
             case "CE" -> Verdict.CE;
             default -> throw new JudgeExecutionException("채점 서버가 알 수 없는 verdict를 반환했습니다: " + runnerVerdict);
         };
@@ -161,7 +180,8 @@ public class RunnerJudgeAdapter implements JudgeService {
         return switch (normalize(runnerStatus)) {
             case "OK" -> RunStatus.OK;
             case "TLE" -> RunStatus.TLE;
-            case "RE", "MLE" -> RunStatus.RE;
+            case "RE" -> RunStatus.RE;
+            case "MLE" -> reportMle ? RunStatus.MLE : RunStatus.RE;
             case "CE" -> RunStatus.CE;
             default -> throw new JudgeExecutionException("채점 서버가 알 수 없는 status를 반환했습니다: " + runnerStatus);
         };

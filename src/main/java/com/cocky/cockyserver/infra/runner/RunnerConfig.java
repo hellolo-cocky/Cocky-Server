@@ -3,6 +3,7 @@ package com.cocky.cockyserver.infra.runner;
 import com.cocky.cockyserver.infra.judge.JudgeProperties;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -44,9 +45,10 @@ public class RunnerConfig {
     @Bean
     @Lazy
     public RunnerJudgeAdapter runnerJudgeAdapter(RestClient runnerRestClient, JudgeProperties judgeProperties,
-                                                 RunnerProperties properties) {
+                                                 RunnerProperties properties,
+                                                 @Value("${runner.report-mle:false}") boolean reportMle) {
         return new RunnerJudgeAdapter(runnerRestClient, judgeProperties,
-                properties.maxConcurrent(), properties.queueWaitMs());
+                properties.maxConcurrent(), properties.queueWaitMs(), reportMle);
     }
 
     private static String stripTrailingSlash(String url) {

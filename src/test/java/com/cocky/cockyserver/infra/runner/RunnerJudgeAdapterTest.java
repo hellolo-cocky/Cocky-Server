@@ -60,7 +60,7 @@ class RunnerJudgeAdapterTest {
                 .andExpect(content().string(allOf(
                         containsString("\"language\":\"python\""),
                         containsString("\"sourceCode\":\"print(1)\""),
-                        containsString("\"timeLimitMs\":2000"),
+                        containsString("\"timeLimitMs\":6000"),
                         containsString("\"memoryLimitKb\":131072"),
                         containsString("\"testCases\":[{\"input\":\"in1\",\"expectedOutput\":\"out1\"}"))))
                 .andRespond(withSuccess(
@@ -145,7 +145,7 @@ class RunnerJudgeAdapterTest {
                 .andExpect(content().string(allOf(
                         containsString("\"language\":\"java\""),
                         containsString("\"stdin\":\"hello\""),
-                        containsString("\"timeLimitMs\":2000"),
+                        containsString("\"timeLimitMs\":5000"),
                         containsString("\"memoryLimitKb\":131072"))))
                 .andRespond(withSuccess(
                         "{\"status\":\"OK\",\"stdout\":\"hi\\n\",\"stderr\":\"\",\"compileOutput\":null,\"timeMs\":40}",
@@ -164,6 +164,28 @@ class RunnerJudgeAdapterTest {
                         MediaType.APPLICATION_JSON));
 
         assertThat(adapter.run(runRequest).status()).isEqualTo(RunStatus.RE);
+    }
+
+    @Test
+    void reportMle가_켜져_있으면_judge_MLE를_MLE로_내려준다() {
+        RunnerJudgeAdapter mleAdapter = new RunnerJudgeAdapter(builder.baseUrl(BASE_URL).build(), JUDGE_PROPERTIES, 2, 20000, true);
+        server.expect(requestTo(BASE_URL + "/internal/v1/judge"))
+                .andRespond(withSuccess(
+                        "{\"verdict\":\"MLE\",\"passedCount\":0,\"totalCount\":2,\"maxTimeMs\":120}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(mleAdapter.judge(judgeRequest).verdict()).isEqualTo(Verdict.MLE);
+    }
+
+    @Test
+    void reportMle가_켜져_있으면_run_MLE를_MLE로_내려준다() {
+        RunnerJudgeAdapter mleAdapter = new RunnerJudgeAdapter(builder.baseUrl(BASE_URL).build(), JUDGE_PROPERTIES, 2, 20000, true);
+        server.expect(requestTo(BASE_URL + "/internal/v1/run"))
+                .andRespond(withSuccess(
+                        "{\"status\":\"MLE\",\"stdout\":\"\",\"stderr\":\"oom\",\"timeMs\":10}",
+                        MediaType.APPLICATION_JSON));
+
+        assertThat(mleAdapter.run(runRequest).status()).isEqualTo(RunStatus.MLE);
     }
 
     @Test

@@ -182,6 +182,7 @@ public class SubmissionService {
             case WA -> "오답";
             case TLE -> "시간 초과";
             case RE -> "런타임 에러";
+            case MLE -> "메모리 초과";
             case CE -> "컴파일 에러";
             case PENDING -> "채점 대기";
         };
@@ -201,7 +202,7 @@ public class SubmissionService {
         }
 
         Round round = problem.getRound();
-        if (!round.isActive() || LocalDateTime.now(clock).isAfter(round.getCloseAt())) {
+        if (!round.isActive() || !LocalDateTime.now(clock).isBefore(round.getCloseAt().plusSeconds(1))) {
             throw new RoundClosedException("마감된 회차의 문제입니다. roundId=" + round.getId());
         }
 

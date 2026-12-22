@@ -21,4 +21,12 @@ public interface JudgeService {
      * 문제 상세 응답처럼 제한값을 사용자에게 보여줄 때 쓴다.
      */
     JudgeLimits defaultLimits();
+
+    /**
+     * 언어별로 조정한 제한. 엔진이 언어별 제한을 두지 않으면 {@link #defaultLimits()}를 그대로 돌려준다.
+     * 문제 상세처럼 사용자에게 보여주는 값이 실제 채점에 쓰이는 값과 같도록, 채점도 같은 값을 쓴다.
+     */
+    default JudgeLimits limitsFor(com.cocky.cockyserver.domain.problem.entity.Language language) {
+        return defaultLimits();
+    }
 }
