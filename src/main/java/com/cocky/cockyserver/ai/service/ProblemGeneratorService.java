@@ -56,6 +56,7 @@ public class ProblemGeneratorService implements ProblemGenerator {
     public GenerationOutcome generate(GenerationRequest request) {
         List<GenerationItem> items = new ArrayList<>();
         List<String> seenStatements = new ArrayList<>(request.pastStatements());
+        List<String> seenTitles = new ArrayList<>(request.existingTitles());
         String abortReason = null; // 재시도 불가 오류(크레딧 소진·키 오류)가 나면 이후 조합은 시도하지 않는다.
         for (Language lang : request.languages()) {
             for (Difficulty diff : request.difficulties()) {
@@ -65,10 +66,11 @@ public class ProblemGeneratorService implements ProblemGenerator {
                     continue;
                 }
                 try {
-                    GenerationItem item = generateOne(request, lang, diff, seenStatements);
+                    GenerationItem item = generateOne(request, lang, diff, seenStatements, seenTitles);
                     items.add(item);
                     if (item.success()) {
                         seenStatements.add(item.problem().statement());
+                        seenTitles.add(item.problem().title());
                     }
                 } catch (FatalOpenAiException e) {
                     log.error("[{}/{}] 재시도 불가 OpenAI 오류 — 남은 조합 생성을 중단한다: {}",
@@ -96,7 +98,7 @@ public class ProblemGeneratorService implements ProblemGenerator {
      * — 다른 조합의 성공분을 보존한다(백엔드 ai_generation_log 부분 저장 대응).
      */
     private GenerationItem generateOne(GenerationRequest req, Language lang, Difficulty diff,
-                                       List<String> seenStatements) {
+                                       List<String> seenStatements, List<String> seenTitles) {
         int maxAttempts = props.generation().maxAttempts();
         String lastReason = "알 수 없음";
         Parsed lastFailed = null;
@@ -107,8 +109,16 @@ public class ProblemGeneratorService implements ProblemGenerator {
                 String feedback = attempt == 1 ? null : lastReason;
                 String json = openAi.chatJson(props.models().generation(),
                         PromptTemplates.GENERATION_SYSTEM,
-                        PromptTemplates.generationUser(req, lang, diff, feedback));
+                        PromptTemplates.generationUser(req, lang, diff, feedback, seenTitles));
                 Parsed parsed = parse(json);
+
+                final String newTitle = parsed.title;
+                if (seenTitles.stream().anyMatch(t -> sameTitle(t, newTitle))) {
+                    lastReason = "같은 회차에 같은 제목이 이미 있음: " + parsed.title;
+                    lastFailed = parsed;
+                    log.info("[{}/{}] 재생성 — {} (시도 {})", lang, diff, lastReason, attempt);
+                    continue;
+                }
 
                 if (similarity.isDuplicate(parsed.statement, seenStatements,
                         props.generation().similarityThreshold())) {
@@ -138,7 +148,6 @@ public class ProblemGeneratorService implements ProblemGenerator {
                 // 숨김 테스트: 입력만 AI 것을 쓰고 정답은 검증된 answerCode 실행 결과로 확정한다.
                 // 3개 미만이면 예외 → 아래 catch에서 사유를 남기고 재시도한다.
                 List<ExampleIo> hiddenTests = confirmHiddenTests(lang, parsed, verified.examples());
-                recheckDifficulty(diff, parsed.statement);
                 // 지문에는 예제 1번만 공개한다. 나머지 예제와 숨김 테스트는 채점에만 쓴다.
                 String statementWithExamples = StatementFormat.withExamples(parsed.statement,
                         verified.examples().subList(0, 1));
@@ -290,20 +299,13 @@ public class ProblemGeneratorService implements ProblemGenerator {
         return oneLine.length() <= max ? oneLine : oneLine.substring(0, max - 3) + "...";
     }
 
-    private void recheckDifficulty(Difficulty requested, String statement) {
-        try {
-            String answer = openAi.chatText(props.models().generation(),
-                    PromptTemplates.DIFFICULTY_SYSTEM,
-                    PromptTemplates.difficultyUser(statement)).strip().toUpperCase();
-            Difficulty rated = Difficulty.valueOf(answer);
-            if (rated.ordinal() < requested.ordinal()) {
-                // 운영 규칙: 낮게 나와도 허용하되 로그만 남긴다.
-                log.info("난이도 자문 낮음: 요청={} 자문={} (허용)", requested, rated);
-            }
-        } catch (RuntimeException e) {
-            // 자문 파싱 실패(예: 예상 밖 응답)나 호출 오류는 비치명 — 원 난이도 유지.
-            log.debug("난이도 자문 스킵: {}", e.getMessage());
-        }
+    /** 공백·대소문자를 무시한 제목 일치. */
+    private static boolean sameTitle(String a, String b) {
+        return normalizeTitle(a).equals(normalizeTitle(b));
+    }
+
+    private static String normalizeTitle(String t) {
+        return t == null ? "" : t.replaceAll("\\s+", "").toLowerCase();
     }
 
     private Parsed parse(String json) {

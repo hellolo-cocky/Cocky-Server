@@ -35,6 +35,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -55,6 +56,9 @@ public class RoundSchedulerService {
 
     /** problem.title 컬럼 길이. */
     private static final int MAX_TITLE_LENGTH = 200;
+
+    /** 같은 주제의 최근 문제 몇 개까지 지문 유사도를 비교할지(주제 3바퀴 ≈ 27문제). */
+    private static final int PAST_STATEMENT_LIMIT = 30;
 
     private final RoundRepository roundRepository;
     private final TopicRepository topicRepository;
@@ -161,7 +165,7 @@ public class RoundSchedulerService {
         for (Combo combo : plan.missing()) {
             GenerationRequest request = new GenerationRequest(
                     List.of(combo.language()), List.of(combo.difficulty()), plan.topic().getName(),
-                    plan.roundSubtype(), plan.pastTypes(), plan.pastStatements());
+                    plan.roundSubtype(), plan.pastTypes(), plan.pastStatements(), plan.existingTitles());
             items.addAll(problemGenerator.generate(request).items());
         }
         return new GenerationOutcome(items);
@@ -219,20 +223,24 @@ public class RoundSchedulerService {
         String subtype = aiGenerationLogRepository.findFirstByRoundIdAndSubtypeIsNotNullOrderByIdAsc(round.getId())
                 .map(AiGenerationLog::getSubtype)
                 .orElse(base.roundSubtype());
-        return new Plan(base.topic(), subtype, base.pastTypes(), base.pastStatements(), round.getId(), missing);
+        List<String> existingTitles = problemRepository.findByRoundIdOrderByIdAsc(round.getId()).stream()
+                .map(Problem::getTitle)
+                .toList();
+        return new Plan(base.topic(), subtype, base.pastTypes(), base.pastStatements(), round.getId(), missing,
+                existingTitles);
     }
 
     /** reusedRoundId가 null이면 새 회차, 아니면 해당 빈 회차를 재사용하는 계획. */
     private Plan buildPlan(Topic topic, Long reusedRoundId) {
-        List<String> pastTypes = aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc().stream()
-                .map(AiGenerationLog::getSubtype)
-                .toList();
-        List<String> pastStatements = problemRepository.findTop20ByOrderByCreatedAtDesc().stream()
+        // 같은 주제의 지난 회차 기준 — 전체 최근 N건이 아니라서 8회차 전에 나온 유형·문제와도 비교된다.
+        List<String> pastTypes = aiGenerationLogRepository.findSubtypesByTopicId(topic.getId());
+        List<String> pastStatements = problemRepository
+                .findRecentByTopicId(topic.getId(), PageRequest.of(0, PAST_STATEMENT_LIMIT)).stream()
                 .map(Problem::getContent)
                 .toList();
 
         String roundSubtype = pickRoundSubtype(topic.getName(), pastTypes);
-        return new Plan(topic, roundSubtype, pastTypes, pastStatements, reusedRoundId, null);
+        return new Plan(topic, roundSubtype, pastTypes, pastStatements, reusedRoundId, null, List.of());
     }
 
     private String pickRoundSubtype(String topicName, List<String> pastTypes) {
@@ -352,6 +360,6 @@ public class RoundSchedulerService {
      * missing: 빠진 조합만 채울 때의 대상 목록, null이면 9개 전체.
      */
     private record Plan(Topic topic, String roundSubtype, List<String> pastTypes, List<String> pastStatements,
-                        Long reusedRoundId, List<Combo> missing) {
+                        Long reusedRoundId, List<Combo> missing, List<String> existingTitles) {
     }
 }

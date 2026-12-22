@@ -25,6 +25,10 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
     /** 최근 문제 지문을 스케줄러가 pastStatements(중복 검사용)로 쓴다. */
     List<Problem> findTop20ByOrderByCreatedAtDesc();
 
+    /** 같은 주제로 열렸던 회차들의 최근 문제 — 주제가 다시 돌아왔을 때 지난 지문과 겹치는지 비교한다. */
+    @Query("select p from Problem p where p.round.topic.id = :topicId order by p.createdAt desc, p.id desc")
+    List<Problem> findRecentByTopicId(@Param("topicId") Long topicId, Pageable pageable);
+
     /**
      * 공개된(openAt이 지난) 회차의 문제 단건 조회 — 목록 쿼리와 같은 공개 기준.
      * 공개 전 문제는 존재하지 않는 문제와 구분되지 않도록 빈 결과로 돌려준다.
