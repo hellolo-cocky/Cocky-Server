@@ -122,6 +122,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     String WRONG_VERDICTS = "(com.cocky.cockyserver.domain.submission.entity.Verdict.WA, "
             + "com.cocky.cockyserver.domain.submission.entity.Verdict.TLE, "
             + "com.cocky.cockyserver.domain.submission.entity.Verdict.RE, "
+            + "com.cocky.cockyserver.domain.submission.entity.Verdict.MLE, "
             + "com.cocky.cockyserver.domain.submission.entity.Verdict.CE)";
 
     /** 목록과 countQuery가 같은 조건을 쓰도록 묶어 둔 where 절. */

@@ -128,7 +128,7 @@ public class RankingQueryService {
 
         if (periodType == PeriodType.TWO_DAY) {
             Optional<Round> currentRound =
-                    roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(now, now);
+                    roundRepository.findOpenRound(now);
             if (currentRound.isEmpty()) {
                 return Optional.empty();
             }

@@ -61,6 +61,8 @@ runner:
   # runner의 RUNNER_MAX_CONCURRENT와 같게. 자리가 없으면 queue-wait-ms까지 줄 서서 기다리고, 넘으면 JUDGE_BUSY(503).
   max-concurrent: ${RUNNER_MAX_CONCURRENT:2}
   queue-wait-ms: 20000
+  # true면 runner의 메모리 초과(MLE)를 MLE로 내려준다. 기본 false(RE로 접음) — 프론트가 "메모리 초과" 문구를 준비한 뒤 켠다.
+  report-mle: ${RUNNER_REPORT_MLE:false}
 
 # POST /api/v1/run — 유저당 분당 호출 제한(인메모리)
 run:

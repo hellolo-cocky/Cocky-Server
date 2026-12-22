@@ -115,7 +115,7 @@ class ProblemServiceTest {
         Problem problem = problem(round());
         when(problemRepository.findOpenById(anyLong(), eq(NOW))).thenReturn(Optional.of(problem));
         when(submissionRepository.aggregateStatsByProblemId(any())).thenReturn(new Stats(0L, 0L, 0L));
-        when(judgeService.defaultLimits()).thenReturn(new JudgeLimits(2000L, 131072));
+        when(judgeService.limitsFor(org.mockito.ArgumentMatchers.any())).thenReturn(new JudgeLimits(2000L, 131072));
 
         ProblemDetailResponse response = service.getProblemDetail(1L);
 
@@ -127,7 +127,7 @@ class ProblemServiceTest {
         ProblemService service = service();
         when(problemRepository.findOpenById(anyLong(), eq(NOW))).thenReturn(Optional.of(problem(round())));
         when(submissionRepository.aggregateStatsByProblemId(any())).thenReturn(new Stats(7L, 1L, 3L));
-        when(judgeService.defaultLimits()).thenReturn(new JudgeLimits(2000L, 131072));
+        when(judgeService.limitsFor(org.mockito.ArgumentMatchers.any())).thenReturn(new JudgeLimits(2000L, 131072));
 
         ProblemDetailResponse response = service.getProblemDetail(1L);
 
@@ -144,7 +144,7 @@ class ProblemServiceTest {
         ProblemService service = service();
         when(problemRepository.findOpenById(anyLong(), eq(NOW))).thenReturn(Optional.of(problem(round())));
         when(submissionRepository.aggregateStatsByProblemId(any())).thenReturn(new Stats(0L, 0L, 0L));
-        when(judgeService.defaultLimits()).thenReturn(new JudgeLimits(2000L, 131072));
+        when(judgeService.limitsFor(org.mockito.ArgumentMatchers.any())).thenReturn(new JudgeLimits(2000L, 131072));
 
         ProblemDetailResponse response = service.getProblemDetail(1L);
 

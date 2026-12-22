@@ -132,4 +132,11 @@ public class StubJudgeService implements JudgeService {
     public JudgeLimits defaultLimits() {
         return new JudgeLimits(properties.defaultTimeLimitMs(), properties.defaultMemoryLimitKb());
     }
+
+    @Override
+    public JudgeLimits limitsFor(com.cocky.cockyserver.domain.problem.entity.Language language) {
+        return new JudgeLimits(
+                com.cocky.cockyserver.infra.judge.LanguageLimitPolicy.timeLimitMs(language, properties.defaultTimeLimitMs()),
+                properties.defaultMemoryLimitKb());
+    }
 }
