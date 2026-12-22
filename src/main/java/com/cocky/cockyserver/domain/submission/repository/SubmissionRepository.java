@@ -296,6 +296,19 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     long countSolvedProblemsByUserAndPeriod(
             @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
+    /** 날짜별 제출 수(PENDING 제외) — 연속 풀이·요일별 제출 수 계산용. from 이후만 센다. */
+    @Query("select cast(s.submittedAt as LocalDate) as day, count(s) as count from Submission s "
+            + "where s.user.id = :userId and s.submittedAt >= :from "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
+            + "group by cast(s.submittedAt as LocalDate)")
+    List<DailyCount> aggregateDailySubmissionCounts(@Param("userId") Long userId, @Param("from") LocalDateTime from);
+
+    interface DailyCount {
+        java.time.LocalDate getDay();
+
+        Long getCount();
+    }
+
     interface LanguageCount {
         Language getLanguage();
         Long getCount();

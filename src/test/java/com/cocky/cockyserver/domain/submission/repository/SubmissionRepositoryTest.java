@@ -92,6 +92,25 @@ class SubmissionRepositoryTest {
     }
 
     @Test
+    void 날짜별_제출_수를_PENDING을_빼고_from_이후만_센다() {
+        User user = persistUser();
+        Problem problem = persistProblem(Language.JAVA, Difficulty.EASY);
+        persistSubmission(user, problem, Language.JAVA, Verdict.AC, PERIOD_START.plusHours(1));
+        persistSubmission(user, problem, Language.JAVA, Verdict.WA, PERIOD_START.plusHours(5));
+        persistSubmission(user, problem, Language.JAVA, Verdict.PENDING, PERIOD_START.plusHours(6));
+        persistSubmission(user, problem, Language.JAVA, Verdict.AC, PERIOD_START.plusDays(1).plusHours(1));
+        persistSubmission(user, problem, Language.JAVA, Verdict.AC, PERIOD_START.minusDays(1));
+        entityManager.flush();
+
+        var rows = submissionRepository.aggregateDailySubmissionCounts(user.getId(), PERIOD_START);
+
+        assertThat(rows).extracting(r -> r.getDay().toString(), r -> r.getCount())
+                .containsExactlyInAnyOrder(
+                        org.assertj.core.groups.Tuple.tuple("2026-07-06", 2L),
+                        org.assertj.core.groups.Tuple.tuple("2026-07-07", 1L));
+    }
+
+    @Test
     void 언어와_난이도는_AC로_푼_문제를_중복없이_세고_오답유형은_제출_기준으로_센다() {
         User user = persistUser();
         Problem easyJava = persistProblem(Language.JAVA, Difficulty.EASY);
