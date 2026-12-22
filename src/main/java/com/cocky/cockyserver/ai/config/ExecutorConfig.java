@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
  * - ai.executor=demo → DemoExecutor(명시적 선택).
  * - 데모 모드(키 없음) + 툴체인 없음 → DemoExecutor 폴백(어차피 데모 생성기라 검증 미사용).
  * - 실키 모드 + 툴체인 없음 → 부팅 실패. 검증이 조용히 꺼진 채 배포되는 것을 막는다
- *   (예: Railway에 python/gcc 없음). 의도적으로 끄려면 AI_EXECUTOR=demo 명시.
+ *   (예: 배포 서버 이미지에 python/gcc 없음). 의도적으로 끄려면 AI_EXECUTOR=demo 명시.
  */
 @Configuration
 public class ExecutorConfig {

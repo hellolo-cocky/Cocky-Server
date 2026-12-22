@@ -37,7 +37,7 @@ import org.springframework.stereotype.Service;
  * 빈으로 무엇을 주입했는지에 따라 갈리므로 이 클래스는 절대 알 필요가 없다.
  *
  * <p>채점 아키텍처와 마찬가지로 AI 모듈도 포트 인터페이스 뒤로 숨기는 원칙이 있다
- * (CLAUDE.md 8.5절과 같은 취지). {@link PeriodFeedbackProvider#summarize}가 실패하면
+ * (채점 엔진이 JudgeService 뒤에 있는 것과 같은 취지). {@link PeriodFeedbackProvider#summarize}가 실패하면
  * {@link com.cocky.cockyserver.ai.port.PeriodFeedbackFailedException}만 나간다(단계 2) —
  * 즉시 피드백의 {@link com.cocky.cockyserver.ai.port.InstantFeedbackFailedException}과 같은
  * 패턴이지만, 재시도 루프는 없다(단발 호출 실패 시 바로 던짐 — periodic은 호출 빈도가 낮아

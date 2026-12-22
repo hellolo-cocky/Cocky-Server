@@ -25,11 +25,6 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
 
-  data:
-    redis:
-      host: localhost
-      port: 6379
-
 jwt:
   secret-key: ${JWT_SECRET_KEY:local-dev-only-jwt-secret-key-please-change-in-production-0000000000}
   access-expiration: ${JWT_ACCESS_EXPIRATION:3600000}
@@ -102,7 +97,7 @@ ai:
   # 즉시 피드백은 제출 API에서 동기로 기다리는 경로라 문제 생성(60000ms/3회)보다 짧게 잡는다.
   # max-attempts는 재시도 횟수가 아니라 총 시도 횟수다(1이면 단발 호출). retryable=false(키 오류·크레딧 소진)면 남은 시도를 건너뛴다.
   # 동기 대기 상한 ≈ max-attempts × (connect + read) = 2 × (10s + 10s) = 최대 약 40초(정상 경로는 훨씬 짧다).
-  # Railway에서 코드 변경 없이 조정할 수 있게 env로 열어 둔다.
+  # 배포 서버에서 코드 변경 없이 조정할 수 있게 env로 열어 둔다.
   instant-feedback:
     timeout-ms: ${AI_INSTANT_FEEDBACK_TIMEOUT_MS:10000}
     max-attempts: ${AI_INSTANT_FEEDBACK_MAX_ATTEMPTS:2}

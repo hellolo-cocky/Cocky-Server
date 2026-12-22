@@ -16,15 +16,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * {@link JudgeService}의 개발용 스텁 구현체 — 학교 채점 VM이 만료되어 11월 재구축 전까지
- * Judge0 없이 백엔드/프론트 개발이 막히지 않도록 존재한다.
+ * {@link JudgeService}의 개발용 스텁 구현체 — 채점 서버(cocky-runner/Judge0)가 없는
+ * 로컬·개발 환경에서 개발이 막히지 않도록 존재한다. 운영(prod)에서는 쓸 수 없다.
  *
  * <p>실제 코드 실행/채점을 전혀 수행하지 않는다. 기본 동작은 전체 케이스 AC(만점)이고,
  * 제출 코드 첫 줄의 매직 주석으로만 다른 verdict를 흉내낸다. 스텁이라는 사실을 절대
  * 숨기지 않는다 — 기동 시 배너는 WARN(놓치면 안 됨), 호출마다는 INFO 로그를 남긴다(리뷰
- * 반영 — 호출마다 WARN이면 트래픽이 늘 때 정작 중요한 경고가 로그에 묻힌다). CLAUDE.md
- * §8.5: 채점 엔진은 12월 이후 자체 엔진으로 교체 예정이며, Judge0/스텁 어느 쪽 구현
- * 세부사항도 {@link JudgeService} 인터페이스 밖으로 새면 안 된다.
+ * 반영 — 호출마다 WARN이면 트래픽이 늘 때 정작 중요한 경고가 로그에 묻힌다). 채점 엔진은 {@code judge.engine}으로
+ * 고르며(runner/judge0/stub), 어느 구현 세부사항도 {@link JudgeService} 인터페이스 밖으로 새면 안 된다.
  *
  * <p>주의: 채점 호출({@link #judge})은 {@code SubmissionService}가 아직 Submission
  * 엔티티를 저장하기 전에 실행되어 실제 제출(submission) PK가 없다. 그래서 로그에는 DB

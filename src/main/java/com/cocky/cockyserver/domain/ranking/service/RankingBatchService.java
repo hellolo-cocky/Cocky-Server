@@ -33,8 +33,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <ul>
  *   <li>TWO_DAY: 회차 마감(월~토 23:59:59) 다음날 00:05에 직전 마감 라운드(9문제) 점수만 집계
- *   <li>WEEKLY: 일요일 00:00에 그 주(월~토) 라운드들 점수 합산 집계
- *   <li>MONTHLY: 매월 1일 00:00에 지난달 라운드들 점수 합산 집계
+ *   <li>WEEKLY: 일요일 00:05에 그 주(월~토) 라운드들 점수 합산 집계
+ *   <li>MONTHLY: 매월 1일 00:05에 지난달 라운드들 점수 합산 집계
  * </ul>
  *
  * <p>GRADE/CLASS 등 다른 scope_type 배치는 별도 과제로 남겨둔다.
@@ -121,7 +121,7 @@ public class RankingBatchService {
 
     private RankingSnapshotResult doGenerateWeeklySnapshot() {
         LocalDateTime now = LocalDateTime.now(clock);
-        // 트리거가 일요일 00:00이므로 지난 월요일~토요일이 대상 기간이다.
+        // 트리거가 일요일 00:05이므로 지난 월요일~토요일이 대상 기간이다.
         LocalDate weekMonday = now.toLocalDate().minusDays(6);
         LocalDate weekSaturday = now.toLocalDate().minusDays(1);
         String periodKey = weekMonday.toString();
@@ -141,7 +141,7 @@ public class RankingBatchService {
 
     private RankingSnapshotResult doGenerateMonthlySnapshot() {
         LocalDateTime now = LocalDateTime.now(clock);
-        // 트리거가 매월 1일 00:00이므로 지난달 1일~말일이 대상 기간이다.
+        // 트리거가 매월 1일 00:05이므로 지난달 1일~말일이 대상 기간이다.
         LocalDate lastMonthFirstDay = now.toLocalDate().minusMonths(1).withDayOfMonth(1);
         LocalDate lastMonthLastDay = now.toLocalDate().withDayOfMonth(1).minusDays(1);
         String periodKey = lastMonthFirstDay.toString();
