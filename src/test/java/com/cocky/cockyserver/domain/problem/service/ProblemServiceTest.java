@@ -161,11 +161,11 @@ class ProblemServiceTest {
     }
 
     @Test
-    void popularSortFallsBackToLatest() {
+    void popularSortUsesInMemorySortInsteadOfLatestQuery() {
         ProblemService service = service();
         Problem problem = problem(round());
-        when(problemRepository.searchOpenOrderByLatest(eq(NOW), isNull(), isNull(), isNull(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(problem)));
+        when(problemRepository.searchOpenAll(eq(NOW), isNull(), isNull(), isNull()))
+                .thenReturn(List.of(problem));
 
         ProblemPageResponse response = service.getProblems(null, null, null, ProblemSort.POPULAR, 0, 20);
 

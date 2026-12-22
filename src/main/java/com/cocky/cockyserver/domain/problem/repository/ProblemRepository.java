@@ -38,7 +38,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             + "and (:difficulty is null or p.difficulty = :difficulty) "
             + "and (:keyword is null or p.title like concat('%', :keyword, '%') "
             + "or cast(p.id as string) = :keyword) "
-            + "order by p.createdAt desc")
+            + "order by p.createdAt desc, p.id desc")
     Page<Problem> searchOpenOrderByLatest(@Param("now") LocalDateTime now, @Param("language") Language language,
             @Param("difficulty") Difficulty difficulty, @Param("keyword") String keyword, Pageable pageable);
 
@@ -51,7 +51,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             + "and (:difficulty is null or p.difficulty = :difficulty) "
             + "and (:keyword is null or p.title like concat('%', :keyword, '%') "
             + "or cast(p.id as string) = :keyword) "
-            + "order by p.createdAt desc")
+            + "order by p.createdAt desc, p.id desc")
     List<Problem> searchOpenAll(@Param("now") LocalDateTime now, @Param("language") Language language,
             @Param("difficulty") Difficulty difficulty, @Param("keyword") String keyword);
 
@@ -68,7 +68,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             + "order by case p.difficulty "
             + "when com.cocky.cockyserver.domain.problem.entity.Difficulty.EASY then 0 "
             + "when com.cocky.cockyserver.domain.problem.entity.Difficulty.NORMAL then 1 "
-            + "else 2 end asc")
+            + "else 2 end asc, p.id desc")
     Page<Problem> searchOpenOrderByDifficulty(@Param("now") LocalDateTime now, @Param("language") Language language,
             @Param("difficulty") Difficulty difficulty, @Param("keyword") String keyword, Pageable pageable);
 }

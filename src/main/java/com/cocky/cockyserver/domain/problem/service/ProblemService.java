@@ -99,7 +99,7 @@ public class ProblemService {
         Pageable pageable = PageRequest.of(page, size);
         Page<Problem> problems;
         Map<Long, ProblemSubmissionStats> stats;
-        if (sort == ProblemSort.ACCURACY_ASC || sort == ProblemSort.ACCURACY_DESC) {
+        if (sort == ProblemSort.ACCURACY_ASC || sort == ProblemSort.ACCURACY_DESC || sort == ProblemSort.POPULAR) {
             // 정렬하려고 이미 전체를 집계했으므로 그 결과를 응답 필드에도 재사용한다(추가 쿼리 없음).
             AccuracySorted sorted = searchOrderByAccuracy(now, language, difficulty, keyword, sort, pageable);
             problems = sorted.page();
@@ -131,10 +131,12 @@ public class ProblemService {
         }
         Comparator<BigDecimal> rateOrder = sort == ProblemSort.ACCURACY_ASC
                 ? Comparator.naturalOrder() : Comparator.reverseOrder();
-        List<Problem> sorted = all.stream()
-                .sorted(Comparator.comparing(problem -> rates.get(problem.getId()),
-                        Comparator.nullsLast(rateOrder)))
-                .toList();
+        // POPULAR: 제출 수 많은 순(제출 0건은 맨 뒤). 같은 값은 최신순을 유지한다(안정 정렬).
+        Comparator<Problem> order = sort == ProblemSort.POPULAR
+                ? Comparator.comparing((Problem problem) ->
+                        stats.getOrDefault(problem.getId(), NO_SUBMISSIONS).getSubmissionCount()).reversed()
+                : Comparator.comparing(problem -> rates.get(problem.getId()), Comparator.nullsLast(rateOrder));
+        List<Problem> sorted = all.stream().sorted(order).toList();
         int from = (int) Math.min(pageable.getOffset(), sorted.size());
         int to = Math.min(from + pageable.getPageSize(), sorted.size());
         return new AccuracySorted(new PageImpl<>(sorted.subList(from, to), pageable, sorted.size()), stats);

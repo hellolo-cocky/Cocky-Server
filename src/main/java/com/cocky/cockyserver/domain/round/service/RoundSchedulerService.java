@@ -142,7 +142,13 @@ public class RoundSchedulerService {
             return RoundGenerationResult.skipped(targetDate, "문제 생성기 호출 실패: " + e.getMessage());
         }
 
-        return writeTransaction.execute(status -> persist(targetDate, plan, outcome));
+        try {
+            return writeTransaction.execute(status -> persist(targetDate, plan, outcome));
+        } catch (DataIntegrityViolationException e) {
+            // 트랜잭션 안에서 삼키면 롤백 표시된 채 커밋돼 UnexpectedRollbackException이 난다 — 밖에서 잡는다.
+            log.info("스케줄러: {} 라운드 저장 중 유니크 제약 위반 — 동시 실행으로 이미 생성됨", targetDate);
+            return RoundGenerationResult.skipped(targetDate, "동시 실행으로 라운드가 이미 생성됨");
+        }
     }
 
     /** 전체 조합이면 한 번에, 빠진 조합만 채우는 경우엔 조합별로 생성기를 호출한다. */
@@ -178,7 +184,7 @@ public class RoundSchedulerService {
             return buildPlan(round.getTopic(), round.getId());
         }
 
-        int nextTopicOrder = roundRepository.findTopRoundWithProblems()
+        int nextTopicOrder = roundRepository.findTopRoundWithProblemsBefore(targetDate)
                 .map(prev -> TopicRotationPolicy.next(prev.getTopic().getTopicOrder()))
                 .orElse(1);
         Topic topic = topicRepository.findByTopicOrder(nextTopicOrder)
@@ -262,12 +268,7 @@ public class RoundSchedulerService {
             if (anySuccess) {
                 round.activate();
             }
-            try {
-                roundRepository.save(round);
-            } catch (DataIntegrityViolationException e) {
-                log.info("스케줄러: {} 라운드 저장 중 유니크 제약 위반 — 동시 실행으로 이미 생성됨", targetDate);
-                return RoundGenerationResult.skipped(targetDate, "동시 실행으로 라운드가 이미 생성됨");
-            }
+            roundRepository.save(round);
         }
 
         List<GenerationItem> failures = new ArrayList<>();

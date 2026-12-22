@@ -2,7 +2,6 @@ package com.cocky.cockyserver.domain.topic.service;
 
 import com.cocky.cockyserver.domain.round.TopicRotationPolicy;
 import com.cocky.cockyserver.domain.round.entity.Round;
-import com.cocky.cockyserver.domain.round.exception.RoundNotFoundException;
 import com.cocky.cockyserver.domain.round.repository.RoundRepository;
 import com.cocky.cockyserver.domain.round.service.RoundService;
 import com.cocky.cockyserver.domain.topic.dto.TopicResponse;
@@ -38,11 +37,8 @@ public class TopicService {
 
     /** 활성 회차가 없으면(일요일/마감 후 등) 가장 최근 회차의 topic으로 폴백 — 스케줄러와 동일 기준. */
     private Round resolveCurrentRound() {
-        try {
-            return roundService.getCurrentActiveRound();
-        } catch (RoundNotFoundException e) {
-            return roundRepository.findTopRoundWithProblems()
-                    .orElseThrow(() -> new TopicNotFoundException("등록된 회차가 없어 주제를 조회할 수 없습니다."));
-        }
+        return roundService.findCurrentActiveRound()
+                .or(roundRepository::findTopRoundWithProblems)
+                .orElseThrow(() -> new TopicNotFoundException("등록된 회차가 없어 주제를 조회할 수 없습니다."));
     }
 }
