@@ -20,8 +20,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Stateless JWT 인증 틀. 로그인(DataGSM 연동)은 다음 단계에서 별도 구현하며, 여기서는
- * 필터 체인/CORS/permitAll 경계만 정의한다.
+ * Stateless JWT 인증 설정. 필터 체인/CORS/permitAll 경계를 정의한다. 로그인(DataGSM 연동)은
+ * {@code AuthService}가 맡는다.
  */
 @Configuration
 @EnableWebSecurity

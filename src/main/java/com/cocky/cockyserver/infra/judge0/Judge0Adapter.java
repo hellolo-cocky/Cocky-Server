@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory;
  * AC면 AC, 아니면 첫 실패 케이스의 verdict를 최종 결과로 삼는다.
  *
  * <p>Judge0 의존(클라이언트, DTO, language_id 매핑)은 이 클래스와 {@link Judge0Client},
- * {@link LanguageMapper} 밖으로 새어나가면 안 된다(CLAUDE.md §8.5).
+ * {@link LanguageMapper} 밖으로 새어나가면 안 된다.
  */
 public class Judge0Adapter implements JudgeService {
 

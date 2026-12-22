@@ -7,7 +7,7 @@ import java.util.List;
  *
  * @param languages       생성 대상 언어(보통 PYTHON/C/JAVA 전부).
  * @param difficulties    생성 대상 난이도(보통 EASY/NORMAL/HARD 전부).
- * @param weeklyTopic     이번 주 대주제(예: "동적 프로그래밍").
+ * @param weeklyTopic     이번 회차의 주제(예: "동적 프로그래밍"). 이름은 weekly지만 주제는 회차(매일)마다 바뀐다.
  * @param roundSubtype    회차 세부 유형(예: "메모이제이션").
  * @param pastTypes       지난 출제 유형 목록(프롬프트 중복 방지 힌트).
  * @param pastStatements  지난 문제 지문(중복 검사 대조용 — 백엔드가 넘겨줌).
