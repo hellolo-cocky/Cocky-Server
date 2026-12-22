@@ -34,16 +34,34 @@ class UserControllerTest {
     private static final Long USER_ID = 1L;
 
     private UserService userService;
+    private com.cocky.cockyserver.domain.user.service.UserStatsService userStatsService;
     private MockMvc mockMvc;
 
     @BeforeEach
     void setUp() {
         userService = mock(UserService.class);
+        userStatsService = mock(com.cocky.cockyserver.domain.user.service.UserStatsService.class);
         UserPrincipal principal = new UserPrincipal(USER_ID, Role.STUDENT);
-        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService))
+        mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService, userStatsService))
                 .setCustomArgumentResolvers(new UserPrincipalArgumentResolver(principal))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
+    }
+
+    @Test
+    void stats_요청시_연속_풀이와_요일별_제출_수가_내려온다() throws Exception {
+        java.time.LocalDate monday = java.time.LocalDate.of(2026, 7, 6);
+        when(userStatsService.getStats(USER_ID)).thenReturn(new com.cocky.cockyserver.domain.user.dto.UserStatsResponse(
+                3, 5, java.util.List.of(new com.cocky.cockyserver.domain.user.dto.UserStatsResponse.DailySubmission(
+                        monday, monday.getDayOfWeek(), 18))));
+
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/users/me/stats"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.streakDays").value(3))
+                .andExpect(jsonPath("$.weeklySolvedCount").value(5))
+                .andExpect(jsonPath("$.dailySubmissions[0].dayOfWeek").value("MONDAY"))
+                .andExpect(jsonPath("$.dailySubmissions[0].submissionCount").value(18));
     }
 
     @Test
