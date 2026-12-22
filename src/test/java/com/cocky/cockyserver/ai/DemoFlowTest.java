@@ -36,9 +36,9 @@ class DemoFlowTest {
         var req = GenerationRequest.fullRound("동적 프로그래밍", "메모이제이션", List.of(), List.of());
 
         var outcome = gen.generate(req);
-        assertTrue(outcome.complete());
-        assertTrue(outcome.failures().isEmpty());
-        List<GeneratedProblem> problems = outcome.problems();
+        assertTrue(OutcomeTestSupport.complete(outcome));
+        assertTrue(OutcomeTestSupport.failures(outcome).isEmpty());
+        List<GeneratedProblem> problems = OutcomeTestSupport.problems(outcome);
 
         assertEquals(9, problems.size());
         for (GeneratedProblem p : problems) {
@@ -57,8 +57,8 @@ class DemoFlowTest {
         InstantFeedback result = fb.evaluate(new Submission(Language.PYTHON, Difficulty.EASY, "문제", "print(1)"));
 
         assertEquals(3, result.items().size());
-        assertEquals(new BigDecimal("30.00"), result.total());
-        assertEquals(2, result.total().scale());
+        assertEquals(new BigDecimal("30.00"), OutcomeTestSupport.total(result));
+        assertEquals(2, OutcomeTestSupport.total(result).scale());
     }
 
     @Test

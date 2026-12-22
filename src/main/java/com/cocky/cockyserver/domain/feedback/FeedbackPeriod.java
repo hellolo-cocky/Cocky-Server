@@ -8,7 +8,7 @@ package com.cocky.cockyserver.domain.feedback;
  * 묶이지 않도록 하기 위함이다. AI 호출 직전에 {@code FeedbackService}가 명시 switch로 변환하므로
  * 한쪽에 값이 추가되면 변환부에서 컴파일 에러(또는 매핑 테스트 실패)로 드러난다.
  *
- * <p>⚠️ DB/랭킹용 {@code global.entity.PeriodType}(TWO_DAY, WEEKLY, MONTHLY)과 혼동하지 말 것.
+ * <p>⚠️ DB/랭킹용 {@code global.entity.PeriodType}(ROUND, WEEKLY, MONTHLY)과 혼동하지 말 것.
  */
 public enum FeedbackPeriod {
     ROUND,

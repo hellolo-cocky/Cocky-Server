@@ -37,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class RankingQueryService {
 
     private static final Set<PeriodType> SUPPORTED_PERIOD_TYPES =
-            Set.of(PeriodType.TWO_DAY, PeriodType.WEEKLY, PeriodType.MONTHLY);
+            Set.of(PeriodType.ROUND, PeriodType.WEEKLY, PeriodType.MONTHLY);
     private static final ScopeType SUPPORTED_SCOPE_TYPE = ScopeType.SCHOOL;
 
     private final RankingSnapshotRepository rankingSnapshotRepository;
@@ -76,7 +76,7 @@ public class RankingQueryService {
         Map<Long, Integer> previousRanks;
         Map<Long, Long> solvedCounts;
 
-        if (periodType == PeriodType.TWO_DAY) {
+        if (periodType == PeriodType.ROUND) {
             Optional<Long> latest = rankingSnapshotRepository.findLatestRoundId(periodType, scopeType);
             if (latest.isEmpty()) {
                 return RankingView.empty();
@@ -85,7 +85,7 @@ public class RankingQueryService {
 
             current = rankingSnapshotRepository
                     .findAllByPeriodTypeAndScopeTypeAndRoundIdOrderByRankAsc(periodType, scopeType, latestRoundId);
-            // TWO_DAY의 period_key는 round_id 문자열이라 직전 라운드 id를 그대로 키로 쓴다.
+            // ROUND의 period_key는 round_id 문자열이라 직전 라운드 id를 그대로 키로 쓴다.
             previousRanks = rankingSnapshotRepository.findPreviousRoundId(periodType, scopeType, latestRoundId)
                     .map(previousRoundId -> loadRanks(periodType, scopeType, String.valueOf(previousRoundId)))
                     .orElse(Map.of());
@@ -94,7 +94,7 @@ public class RankingQueryService {
         } else {
             // WEEKLY/MONTHLY는 round_id가 없으므로 period_key(문자열)로 최신 스냅샷을 찾는다.
             // period_key는 자릿수가 일정한 ISO 날짜 문자열이라 문자열 MAX가 곧 최신값이다
-            // (round_id 문자열인 TWO_DAY에는 이 메서드를 쓰면 안 됨 — findLatestPeriodKey 주석 참고).
+            // (round_id 문자열인 ROUND에는 이 메서드를 쓰면 안 됨 — findLatestPeriodKey 주석 참고).
             Optional<String> latest = rankingSnapshotRepository.findLatestPeriodKey(periodType, scopeType);
             if (latest.isEmpty()) {
                 return RankingView.empty();
@@ -145,7 +145,7 @@ public class RankingQueryService {
         LocalDate livePeriodStart = null;
         LocalDate livePeriodEnd = null;
 
-        if (periodType == PeriodType.TWO_DAY) {
+        if (periodType == PeriodType.ROUND) {
             Optional<Round> currentRound =
                     roundRepository.findOpenRound(now);
             if (currentRound.isEmpty()) {

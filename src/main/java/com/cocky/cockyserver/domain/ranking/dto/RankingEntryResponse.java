@@ -24,7 +24,7 @@ public record RankingEntryResponse(Integer rank, Long userId, String nickname, B
      *
      * <p>익명 여부는 사용자 기본값(제출 단위 값이 아님)을 쓴다 — submission.isAnonymous()
      * (제출별 덮어쓰기)로 바꾸고 싶어도 구조상 불가능하다: ranking_snapshot은 특정 submission을
-     * 참조하지 않고 {@code UserScoreAggregate}(여러 제출의 점수 합)로만 만들어지고, TWO_DAY조차
+     * 참조하지 않고 {@code UserScoreAggregate}(여러 제출의 점수 합)로만 만들어지고, ROUND조차
      * 한 라운드의 문제 9개 제출을 합산한 결과라 "이 스냅샷 = 이 제출 하나"로 대응시킬 수 없다
      * (WEEKLY/MONTHLY는 여러 라운드에 걸쳐 더 심하다). 제출별 익명이 랭킹 이름에 반영되려면
      * ranking_snapshot 자체가 submission 단위로 재설계돼야 하므로 지금은 현행 유지 + 백로그.

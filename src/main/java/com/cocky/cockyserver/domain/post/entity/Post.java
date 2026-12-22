@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
 import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import lombok.NoArgsConstructor;
 
@@ -53,11 +54,28 @@ public class Post {
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    @LastModifiedDate
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
+
     public Post(User user, PostCategory category, String title, String content) {
         this.user = user;
         this.category = category;
         this.title = title;
         this.content = content;
         this.anonymous = user.isAnonymousDefault();
+    }
+
+    /** null인 값은 바꾸지 않는다. 수정 시각은 Auditing이 갱신한다. */
+    public void update(String title, String content, PostCategory category) {
+        if (title != null) {
+            this.title = title;
+        }
+        if (content != null) {
+            this.content = content;
+        }
+        if (category != null) {
+            this.category = category;
+        }
     }
 }

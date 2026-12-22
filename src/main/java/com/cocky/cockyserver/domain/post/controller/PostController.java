@@ -3,6 +3,7 @@ package com.cocky.cockyserver.domain.post.controller;
 import com.cocky.cockyserver.domain.post.dto.PostCreateRequest;
 import com.cocky.cockyserver.domain.post.dto.PostDetailResponse;
 import com.cocky.cockyserver.domain.post.dto.PostListItemResponse;
+import com.cocky.cockyserver.domain.post.dto.PostUpdateRequest;
 import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
 import com.cocky.cockyserver.domain.post.service.PostService;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -47,6 +49,13 @@ public class PostController {
     public ResponseEntity<PostDetailResponse> create(@AuthenticationPrincipal UserPrincipal principal,
                                                       @Valid @RequestBody PostCreateRequest request) {
         return ResponseEntity.ok(postService.create(principal.userId(), request));
+    }
+
+    @PatchMapping("/{postId}")
+    public ResponseEntity<PostDetailResponse> update(@AuthenticationPrincipal UserPrincipal principal,
+                                                      @PathVariable Long postId,
+                                                      @Valid @RequestBody PostUpdateRequest request) {
+        return ResponseEntity.ok(postService.update(principal.userId(), principal.role(), postId, request));
     }
 
     @DeleteMapping("/{postId}")
