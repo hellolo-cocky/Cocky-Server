@@ -43,8 +43,10 @@ public class RunnerConfig {
 
     @Bean
     @Lazy
-    public RunnerJudgeAdapter runnerJudgeAdapter(RestClient runnerRestClient, JudgeProperties judgeProperties) {
-        return new RunnerJudgeAdapter(runnerRestClient, judgeProperties);
+    public RunnerJudgeAdapter runnerJudgeAdapter(RestClient runnerRestClient, JudgeProperties judgeProperties,
+                                                 RunnerProperties properties) {
+        return new RunnerJudgeAdapter(runnerRestClient, judgeProperties,
+                properties.maxConcurrent(), properties.queueWaitMs());
     }
 
     private static String stripTrailingSlash(String url) {

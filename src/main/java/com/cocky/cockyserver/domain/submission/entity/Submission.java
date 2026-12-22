@@ -79,6 +79,12 @@ public class Submission {
     private LocalDateTime submittedAt;
 
     public Submission(User user, Problem problem, Language language, String code, boolean anonymous) {
+        this(user, problem, language, code, anonymous, LocalDateTime.now());
+    }
+
+    /** submittedAt은 제출을 받은 시각이다(채점·AI 호출이 자정을 넘겨도 그날 제출로 기록하기 위해 호출 측이 넘긴다). */
+    public Submission(User user, Problem problem, Language language, String code, boolean anonymous,
+                      LocalDateTime submittedAt) {
         this.user = user;
         this.problem = problem;
         this.language = language;
@@ -87,7 +93,7 @@ public class Submission {
         this.score = BigDecimal.ZERO.setScale(2);
         this.latest = true;
         this.anonymous = anonymous;
-        this.submittedAt = LocalDateTime.now();
+        this.submittedAt = submittedAt;
     }
 
     public void updateResult(Verdict verdict, BigDecimal score) {
