@@ -59,11 +59,12 @@ class HiddenTestExposureTest {
     }
 
     @Test
-    void AI_즉시_피드백_입력은_지문과_제출_코드뿐이다() {
+    void AI_즉시_피드백_입력에_테스트케이스_입출력은_없다() {
         List<String> fields = Arrays.stream(Submission.class.getRecordComponents())
                 .map(c -> c.getName()).collect(Collectors.toList());
 
-        assertThat(fields).containsExactly("language", "difficulty", "problemStatement", "code");
+        assertThat(fields).containsExactly("language", "difficulty", "problemStatement", "code",
+                "judgeSummary", "compileOutput");
     }
 
     private static String unix(Path p) {
