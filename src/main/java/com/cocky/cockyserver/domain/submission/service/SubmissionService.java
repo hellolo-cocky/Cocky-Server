@@ -119,9 +119,12 @@ public class SubmissionService {
         try {
             Validated validated = readOnlyTransaction.execute(status -> validate(request));
             JudgeResult judgeResult = judgeService.judge(validated.judgeRequest());
-            InstantFeedback feedback = evaluateFeedback(request, validated, judgeResult);
+            // 같은 코드를 다시 내면 이전 AI 점수·이유를 그대로 쓴다 — 점수가 흔들리지 않고 AI 호출도 아낀다.
+            ReusedFeedback reused = readOnlyTransaction.execute(
+                    status -> findReusableFeedback(userId, request, judgeResult));
+            InstantFeedback feedback = reused != null ? null : evaluateFeedback(request, validated, judgeResult);
             return writeTransaction.execute(
-                    status -> persist(userId, request, validated, judgeResult, feedback, submittedAt));
+                    status -> persist(userId, request, validated, judgeResult, feedback, reused, submittedAt));
         } finally {
             inFlight.remove(inFlightKey);
         }
@@ -148,6 +151,28 @@ public class SubmissionService {
             log.warn("AI 즉시 피드백 실패, 채점 결과만 저장: {}", e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * 같은 사용자·문제·코드로 이전에 받은 AI 피드백(채점 결과가 같고 점수·이유가 모두 있는 것). 없으면 null.
+     * DB의 '=' 비교는 대소문자를 구분하지 않으므로 코드 비교는 Java equals로 한다.
+     */
+    private ReusedFeedback findReusableFeedback(Long userId, SubmissionRequest request, JudgeResult judgeResult) {
+        return submissionRepository
+                .findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(userId, request.problemId())
+                .stream()
+                .filter(prev -> prev.getVerdict() == judgeResult.verdict()
+                        && request.code().equals(prev.getCode())
+                        && prev.getTimeScore() != null && prev.getReadabilityScore() != null
+                        && prev.getOriginalityScore() != null && !prev.getFeedbackComment().isBlank())
+                .findFirst()
+                .map(prev -> new ReusedFeedback(prev.getTimeScore(), prev.getReadabilityScore(),
+                        prev.getOriginalityScore(), prev.getFeedbackComment()))
+                .orElse(null);
+    }
+
+    private record ReusedFeedback(BigDecimal timeScore, BigDecimal readabilityScore, BigDecimal originalityScore,
+                                  String comment) {
     }
 
     /** AI에 넘기는 채점 결과 한 줄 요약. 예: "시간 초과 (5/8 통과)". */
@@ -192,7 +217,7 @@ public class SubmissionService {
 
     /** 채점 결과를 받은 뒤 점수 산정·is_latest 갱신·저장까지 — 짧은 쓰기 트랜잭션. */
     private SubmissionResponse persist(Long userId, SubmissionRequest request, Validated validated,
-                                       JudgeResult judgeResult, InstantFeedback feedback,
+                                       JudgeResult judgeResult, InstantFeedback feedback, ReusedFeedback reused,
                                        LocalDateTime submittedAt) {
         BigDecimal baseScore = judgeResult.verdict() == Verdict.AC
                 ? validated.difficulty().baseScore()
@@ -211,9 +236,17 @@ public class SubmissionService {
 
         // 엔티티는 "이 점수로 세팅해"라는 최종 지시만 받는다 — base/피드백 가산점의 합산은
         // 서비스 책임이고, 엔티티는 그 산출 과정을 몰라도 된다.
-        BigDecimal finalScore = feedback != null
-                ? baseScore.add(applyFeedback(submission, judgeResult.verdict(), feedback))
-                : baseScore;
+        BigDecimal finalScore;
+        if (reused != null) {
+            submission.applyFeedback(reused.timeScore(), reused.readabilityScore(), reused.originalityScore(),
+                    reused.comment());
+            finalScore = baseScore.add(reused.timeScore()).add(reused.readabilityScore())
+                    .add(reused.originalityScore());
+        } else if (feedback != null) {
+            finalScore = baseScore.add(applyFeedback(submission, judgeResult.verdict(), feedback));
+        } else {
+            finalScore = baseScore;
+        }
         submission.updateResult(judgeResult.verdict(), finalScore);
 
         submissionRepository.save(submission);
