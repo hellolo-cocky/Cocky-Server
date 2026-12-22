@@ -23,6 +23,9 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +56,10 @@ public class FeedbackService {
 
     private final PeriodFeedbackCache summaryCache = new PeriodFeedbackCache(SUMMARY_CACHE_MAX_ENTRIES);
 
+    /** 같은 (사용자, 기간) AI 총평 요청이 동시에 오면 한 번만 부르기 위한 진행 중 목록. */
+    private final Map<PeriodFeedbackCache.Key, CompletableFuture<PeriodFeedback>> inFlight =
+            new ConcurrentHashMap<>();
+
     private final SubmissionRepository submissionRepository;
     private final RoundRepository roundRepository;
     private final TopicRepository topicRepository;
@@ -81,18 +88,51 @@ public class FeedbackService {
             return new PeriodFeedbackResult(period, stats, null);
         }
 
-        PeriodFeedbackCache.Key key = new PeriodFeedbackCache.Key(userId, period, stats);
+        PeriodFeedbackCache.Key key = new PeriodFeedbackCache.Key(userId, period);
+        try {
+            return new PeriodFeedbackResult(period, stats, summarizeOnce(key, period, stats));
+        } catch (PeriodFeedbackFailedException e) {
+            log.warn("기간 AI 총평 생성 실패 — 통계만 반환한다. userId={}, period={}: {}", userId, period, e.getMessage(), e);
+            return new PeriodFeedbackResult(period, stats, null);
+        }
+    }
+
+    /** AI 총평 없이 DB 통계만(1초 안에 응답). 홈·학습노트가 통계를 먼저 그릴 때 쓴다. */
+    public PeriodFeedbackResult getPeriodicStatsOnly(Long userId, FeedbackPeriod period) {
+        return new PeriodFeedbackResult(period, aggregateStats(userId, period), null);
+    }
+
+    /**
+     * 캐시(사용자·기간별 30분) → 진행 중인 같은 요청 합류 → AI 호출 순서. 같은 키로 동시에 여러 요청이
+     * 오면 AI는 한 번만 부르고 나머지는 그 결과를 기다린다. 실패는 캐시하지 않는다.
+     */
+    private PeriodFeedback summarizeOnce(PeriodFeedbackCache.Key key, FeedbackPeriod period, PeriodStats stats) {
         PeriodFeedback cached = summaryCache.get(key);
         if (cached != null) {
-            return new PeriodFeedbackResult(period, stats, cached);
+            return cached;
+        }
+        CompletableFuture<PeriodFeedback> mine = new CompletableFuture<>();
+        CompletableFuture<PeriodFeedback> running = inFlight.putIfAbsent(key, mine);
+        if (running != null) {
+            try {
+                return running.join();
+            } catch (CompletionException e) {
+                if (e.getCause() instanceof PeriodFeedbackFailedException failed) {
+                    throw failed;
+                }
+                throw e;
+            }
         }
         try {
             PeriodFeedback feedback = periodFeedbackProvider.summarize(toAiPeriod(period), stats);
             summaryCache.put(key, feedback);
-            return new PeriodFeedbackResult(period, stats, feedback);
-        } catch (PeriodFeedbackFailedException e) {
-            log.warn("기간 AI 총평 생성 실패 — 통계만 반환한다. userId={}, period={}: {}", userId, period, e.getMessage(), e);
-            return new PeriodFeedbackResult(period, stats, null);
+            mine.complete(feedback);
+            return feedback;
+        } catch (RuntimeException e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            inFlight.remove(key, mine);
         }
     }
 
@@ -166,23 +206,30 @@ public class FeedbackService {
     }
 
     /**
-     * 다음 기간 대주제. ROUND는 예습 추천이 없어(Period 문서 참고) null로 비워 불필요한 조회를
-     * 생략한다. WEEKLY/MONTHLY는 가장 최근에 "마감된" 라운드의 주제 topicOrder를 기준으로
-     * {@link TopicRotationPolicy#next}(회차 스케줄러와 공유하는 도메인 규칙)로 다음 순번을 구한 뒤
-     * topic 이름을 찾는다.
+     * 예습 추천 주제 = 다음 주 월요일 회차의 주제. 주제는 회차(매일)마다 한 칸씩 돌므로
+     * "오늘(또는 가장 최근 회차)의 순번 + 토요일까지 남은 회차 수 + 1"칸 뒤다(8 다음은 1).
+     * 일요일은 회차가 없어 가장 최근(토요일) 회차 기준 한 칸 뒤가 월요일이다.
+     * ROUND는 예습 추천이 없어 null로 비워 조회를 생략한다.
      *
-     * <p>{@code findTopRoundWithProblems}(마감 여부 무관, 단순 최신)가 아니라
-     * {@code findTopClosedRoundWithProblems}를 쓴다 — {@code resolveWindow}의
-     * ROUND 분기, 랭킹 배치와 같은 기준이다. {@code RoundSchedulerService}가 23시에 익일 라운드를
-     * {@code active=true}로 미리 만들어 두므로, 마감 여부를 안 보면 23시 이후엔 아직 시작도
-     * 안 한 다음 라운드가 "최신"으로 잡혀 다음 주제가 한 주 더 밀리는 버그가 있었다.
+     * <p>예전에는 "마지막으로 마감된 회차의 다음 순번"이라 오늘 이미 열린 주제를 추천했다.
      */
     private String resolveNextTopic(FeedbackPeriod period, LocalDateTime now) {
         if (period == FeedbackPeriod.ROUND) {
             return null;
         }
-        return roundRepository.findTopClosedRoundWithProblems(now)
-                .map(latest -> TopicRotationPolicy.next(latest.getTopic().getTopicOrder()))
+        LocalDate today = now.toLocalDate();
+        int remainingRounds = today.getDayOfWeek() == DayOfWeek.SUNDAY
+                ? 0
+                : DayOfWeek.SATURDAY.getValue() - today.getDayOfWeek().getValue();
+        // 오늘 포함 가장 최근 회차(topic은 fetch join으로 같이 읽는다 — 트랜잭션 밖에서 lazy 접근 금지).
+        return roundRepository.findTopRoundWithProblemsBefore(today.plusDays(1))
+                .map(latest -> {
+                    int order = latest.getTopic().getTopicOrder();
+                    for (int i = 0; i < remainingRounds + 1; i++) {
+                        order = TopicRotationPolicy.next(order);
+                    }
+                    return order;
+                })
                 .flatMap(topicRepository::findByTopicOrder)
                 .map(Topic::getName)
                 .orElse(null);
