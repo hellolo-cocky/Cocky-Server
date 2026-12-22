@@ -98,6 +98,22 @@ class ProblemRepositoryTest {
     }
 
     @Test
+    void 검색어의_퍼센트와_밑줄은_와일드카드가_아니라_문자_그대로_검색한다() {
+        Round round = persistRound(NOW.minusDays(1), NOW.plusDays(1));
+        Problem underscore = persistProblem(round, "a_b 문제", Language.PYTHON, Difficulty.EASY);
+        Problem percent = persistProblem(round, "100% 확률", Language.PYTHON, Difficulty.EASY);
+        persistProblem(round, "100점 문제", Language.PYTHON, Difficulty.EASY);
+        persistProblem(round, "axb 문제", Language.PYTHON, Difficulty.EASY);
+
+        assertThat(problemRepository.searchOpenAll(NOW, null, null, "_")).extracting(Problem::getId)
+                .containsExactly(underscore.getId());
+        assertThat(problemRepository.searchOpenAll(NOW, null, null, "100%")).extracting(Problem::getId)
+                .containsExactly(percent.getId());
+        assertThat(problemRepository.searchOpenOrderByLatest(NOW, null, null, "_", PageRequest.of(0, 20))
+                .map(Problem::getId).getContent()).containsExactly(underscore.getId());
+    }
+
+    @Test
     void 숫자_keyword는_제목_일치와_problemId_일치를_함께_반환한다() {
         Round round = persistRound(NOW.minusDays(1), NOW.plusDays(1));
         Problem target = persistProblem(round, "그냥 문제", Language.PYTHON, Difficulty.EASY);

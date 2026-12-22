@@ -40,7 +40,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
     @Query("select p from Problem p where p.round.openAt <= :now "
             + "and (:language is null or p.language = :language) "
             + "and (:difficulty is null or p.difficulty = :difficulty) "
-            + "and (:keyword is null or p.title like concat('%', :keyword, '%') "
+            + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
             + "or cast(p.id as string) = :keyword) "
             + "order by p.createdAt desc, p.id desc")
     Page<Problem> searchOpenOrderByLatest(@Param("now") LocalDateTime now, @Param("language") Language language,
@@ -53,7 +53,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
     @Query("select p from Problem p where p.round.openAt <= :now "
             + "and (:language is null or p.language = :language) "
             + "and (:difficulty is null or p.difficulty = :difficulty) "
-            + "and (:keyword is null or p.title like concat('%', :keyword, '%') "
+            + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
             + "or cast(p.id as string) = :keyword) "
             + "order by p.createdAt desc, p.id desc")
     List<Problem> searchOpenAll(@Param("now") LocalDateTime now, @Param("language") Language language,
@@ -67,7 +67,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
     @Query("select p from Problem p where p.round.openAt <= :now "
             + "and (:language is null or p.language = :language) "
             + "and (:difficulty is null or p.difficulty = :difficulty) "
-            + "and (:keyword is null or p.title like concat('%', :keyword, '%') "
+            + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
             + "or cast(p.id as string) = :keyword) "
             + "order by case p.difficulty "
             + "when com.cocky.cockyserver.domain.problem.entity.Difficulty.EASY then 0 "
