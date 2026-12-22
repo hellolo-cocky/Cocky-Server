@@ -125,6 +125,31 @@ class PostServiceTest {
     }
 
     @Test
+    void 익명으로_쓴_글은_익명_모드를_꺼도_계속_익명_닉네임이다() {
+        User author = user(AUTHOR_ID, "홍길동", Role.STUDENT);
+        author.updateAnonymousNickname("용감한고양이");
+        author.updateAnonymousDefault(true);
+        Post post = post(10L, author, PostCategory.QUESTION, "제목");
+        when(postRepository.findById(10L)).thenReturn(Optional.of(post));
+
+        author.updateAnonymousDefault(false);
+
+        assertThat(postService.getPost(OTHER_ID, 10L).authorName()).isEqualTo("용감한고양이");
+    }
+
+    @Test
+    void 실명으로_쓴_글은_이후_익명_모드를_켜도_실명이다() {
+        User author = user(AUTHOR_ID, "홍길동", Role.STUDENT);
+        author.updateAnonymousNickname("용감한고양이");
+        Post post = post(10L, author, PostCategory.QUESTION, "제목");
+        when(postRepository.findById(10L)).thenReturn(Optional.of(post));
+
+        author.updateAnonymousDefault(true);
+
+        assertThat(postService.getPost(OTHER_ID, 10L).authorName()).isEqualTo("홍길동");
+    }
+
+    @Test
     void anonymousAuthorShowsNickname() {
         User author = user(AUTHOR_ID, "홍길동", Role.STUDENT);
         author.updateAnonymousNickname("용감한고양이");

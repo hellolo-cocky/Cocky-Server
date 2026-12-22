@@ -69,6 +69,10 @@ public class RankingSnapshot {
     @Column(nullable = false, precision = 8, scale = 2)
     private BigDecimal score;
 
+    /** 스냅샷을 만들 때의 익명 모드. 나중에 익명 모드를 바꿔도 지난 랭킹의 표시는 바뀌지 않는다. */
+    @Column(name = "is_anonymous", nullable = false)
+    private boolean anonymous;
+
     @Column(name = "calculated_at", nullable = false, updatable = false)
     private LocalDateTime calculatedAt;
 
@@ -85,5 +89,6 @@ public class RankingSnapshot {
         this.rank = rank;
         this.score = score;
         this.calculatedAt = calculatedAt;
+        this.anonymous = user.isAnonymousDefault();
     }
 }

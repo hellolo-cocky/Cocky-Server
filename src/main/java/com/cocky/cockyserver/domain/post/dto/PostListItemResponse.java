@@ -9,7 +9,7 @@ public record PostListItemResponse(Long postId, PostCategory category, String ti
 
     public static PostListItemResponse of(Post post, Long viewerId) {
         return new PostListItemResponse(post.getId(), post.getCategory(), post.getTitle(),
-                PostAuthor.displayName(post.getUser()), post.getUser().getId().equals(viewerId),
+                PostAuthor.displayName(post), post.getUser().getId().equals(viewerId),
                 post.getCreatedAt());
     }
 }

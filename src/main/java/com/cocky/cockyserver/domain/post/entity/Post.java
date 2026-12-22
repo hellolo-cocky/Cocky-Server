@@ -45,6 +45,10 @@ public class Post {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
+    /** 글을 쓸 때의 익명 모드. 나중에 익명 모드를 바꿔도 이미 쓴 글의 표시는 바뀌지 않는다. */
+    @Column(name = "is_anonymous", nullable = false)
+    private boolean anonymous;
+
     @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -54,5 +58,6 @@ public class Post {
         this.category = category;
         this.title = title;
         this.content = content;
+        this.anonymous = user.isAnonymousDefault();
     }
 }
