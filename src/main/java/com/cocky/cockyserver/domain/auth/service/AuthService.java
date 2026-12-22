@@ -15,7 +15,13 @@ import com.cocky.cockyserver.global.security.jwt.JwtProvider;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
+import com.cocky.cockyserver.domain.auth.entity.RefreshToken;
+import com.cocky.cockyserver.domain.auth.repository.RefreshTokenRepository;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -39,12 +45,21 @@ public class AuthService {
     private final JwtProvider jwtProvider;
     private final Set<String> adminEmails;
     private final TransactionTemplate writeTransaction;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final Clock clock;
+
+    /** 사용자당 보관하는 기기(refresh token) 수. 넘으면 오래된 것부터 지운다. */
+    static final int MAX_SESSIONS_PER_USER = 5;
 
     public AuthService(DataGsmOauthClient dataGsmOauthClient,
                         UserRepository userRepository,
                         JwtProvider jwtProvider,
                         @Value("${auth.admin-emails:}") String adminEmails,
-                        PlatformTransactionManager transactionManager) {
+                        PlatformTransactionManager transactionManager,
+                        RefreshTokenRepository refreshTokenRepository,
+                        Clock clock) {
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.clock = clock;
         this.writeTransaction = new TransactionTemplate(transactionManager);
         this.dataGsmOauthClient = dataGsmOauthClient;
         this.userRepository = userRepository;
@@ -73,9 +88,11 @@ public class AuthService {
                 .map(existing -> syncProfile(existing, userInfo))
                 .orElseGet(() -> registerUser(userInfo));
 
-        String accessToken = jwtProvider.generateAccessToken(user.getId(), user.getRole());
         String refreshToken = jwtProvider.generateRefreshToken(user.getId());
-        user.updateRefreshToken(refreshToken);
+        RefreshToken session = refreshTokenRepository.save(
+                new RefreshToken(user.getId(), RefreshTokenHasher.hash(refreshToken), refreshExpiresAt()));
+        trimOldSessions(user.getId());
+        String accessToken = jwtProvider.generateAccessToken(user.getId(), user.getRole(), session.getId());
 
         return new SigninResponse(accessToken, refreshToken);
     }
@@ -87,20 +104,47 @@ public class AuthService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RefreshTokenInvalidException("유효하지 않은 토큰입니다."));
-        if (!refreshToken.equals(user.getRefreshToken())) {
-            throw new RefreshTokenInvalidException("유효하지 않은 토큰입니다.");
-        }
+        // 요청 토큰을 해시해 이 사용자의 저장된 해시들과 상수 시간으로 비교한다. 이미 회전됐거나 로그아웃된 토큰이면 없다.
+        RefreshToken session = refreshTokenRepository.findByUserIdOrderByIdAsc(userId).stream()
+                .filter(saved -> RefreshTokenHasher.matches(saved.getTokenHash(), refreshToken))
+                .findFirst()
+                .orElseThrow(() -> new RefreshTokenInvalidException("유효하지 않은 토큰입니다."));
 
-        String newAccessToken = jwtProvider.generateAccessToken(user.getId(), user.getRole());
         String newRefreshToken = jwtProvider.generateRefreshToken(user.getId());
-        user.updateRefreshToken(newRefreshToken);
+        session.rotate(RefreshTokenHasher.hash(newRefreshToken), refreshExpiresAt());
+        String newAccessToken = jwtProvider.generateAccessToken(user.getId(), user.getRole(), session.getId());
 
         return new ReissueResponse(newAccessToken, newRefreshToken);
     }
 
+    /**
+     * 로그아웃. access 토큰에 세션 id가 있으면 그 기기만, 없으면(세션 도입 전 토큰) 모든 기기의 refresh token을 지운다.
+     */
     @Transactional
-    public void signout(Long userId) {
-        userRepository.findById(userId).ifPresent(user -> user.updateRefreshToken(null));
+    public void signout(Long userId, Long sessionId) {
+        if (sessionId != null) {
+            refreshTokenRepository.deleteByIdAndUserId(sessionId, userId);
+        } else {
+            refreshTokenRepository.deleteByUserId(userId);
+        }
+    }
+
+    /** 만료된 refresh token 정리. 스케줄러가 하루 한 번 부른다. */
+    @Transactional
+    public int deleteExpiredRefreshTokens() {
+        return refreshTokenRepository.deleteExpired(LocalDateTime.now(clock));
+    }
+
+    private LocalDateTime refreshExpiresAt() {
+        return LocalDateTime.now(clock).plus(Duration.ofMillis(jwtProvider.refreshExpirationMs()));
+    }
+
+    /** 사용자당 최대 개수를 넘으면 오래된 것부터 삭제한다(방금 만든 것은 가장 최신이라 남는다). */
+    private void trimOldSessions(Long userId) {
+        List<RefreshToken> sessions = refreshTokenRepository.findByUserIdOrderByIdAsc(userId);
+        for (int i = 0; i < sessions.size() - MAX_SESSIONS_PER_USER; i++) {
+            refreshTokenRepository.delete(sessions.get(i));
+        }
     }
 
     private Claims parseRefreshClaims(String refreshToken) {
