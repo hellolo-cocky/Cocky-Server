@@ -278,7 +278,7 @@ class FeedbackServiceTest {
         Topic topic = new Topic("주제", 3);
         Round closedRound = new Round(topic, LocalDate.of(2026, 7, 6),
                 LocalDateTime.of(2026, 7, 6, 0, 0), LocalDateTime.of(2026, 7, 7, 0, 0));
-        when(roundRepository.findTopClosedRoundWithProblems(any()))
+        when(roundRepository.findTopRoundWithProblemsBefore(any()))
                 .thenReturn(Optional.of(closedRound));
 
         PeriodStats stats = newService(submissionRepository, roundRepository, topicRepository)
@@ -294,7 +294,7 @@ class FeedbackServiceTest {
         RoundRepository roundRepository = mock(RoundRepository.class);
         TopicRepository topicRepository = mock(TopicRepository.class);
         stubEmptyAggregates(submissionRepository);
-        when(roundRepository.findTopClosedRoundWithProblems(any())).thenReturn(Optional.empty());
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.empty());
 
         PeriodStats stats = newService(submissionRepository, roundRepository, topicRepository)
                 .aggregateStats(1L, FeedbackPeriod.WEEKLY);
@@ -312,9 +312,9 @@ class FeedbackServiceTest {
         Topic currentTopic = new Topic("3주차_주제", 3);
         Round closedRound = new Round(currentTopic, LocalDate.of(2026, 7, 6),
                 LocalDateTime.of(2026, 7, 6, 0, 0), LocalDateTime.of(2026, 7, 7, 0, 0));
-        when(roundRepository.findTopClosedRoundWithProblems(any()))
+        when(roundRepository.findTopRoundWithProblemsBefore(any()))
                 .thenReturn(Optional.of(closedRound));
-        when(topicRepository.findByTopicOrder(4)).thenReturn(Optional.empty());
+        when(topicRepository.findByTopicOrder(7)).thenReturn(Optional.empty());
 
         PeriodStats stats = newService(submissionRepository, roundRepository, topicRepository)
                 .aggregateStats(1L, FeedbackPeriod.WEEKLY);
@@ -332,19 +332,19 @@ class FeedbackServiceTest {
         Topic currentTopic = new Topic("3주차_주제", 3);
         Round closedRound = new Round(currentTopic, LocalDate.of(2026, 7, 6),
                 LocalDateTime.of(2026, 7, 6, 0, 0), LocalDateTime.of(2026, 7, 7, 0, 0));
-        when(roundRepository.findTopClosedRoundWithProblems(any()))
+        when(roundRepository.findTopRoundWithProblemsBefore(any()))
                 .thenReturn(Optional.of(closedRound));
-        when(topicRepository.findByTopicOrder(4)).thenReturn(Optional.of(new Topic("4주차_주제", 4)));
+        when(topicRepository.findByTopicOrder(7)).thenReturn(Optional.of(new Topic("7주차_주제", 7)));
 
         PeriodStats stats = newService(submissionRepository, roundRepository, topicRepository)
                 .aggregateStats(1L, FeedbackPeriod.WEEKLY);
 
-        assertThat(stats.nextTopic()).isEqualTo("4주차_주제");
+        assertThat(stats.nextTopic()).isEqualTo("7주차_주제");
         verify(roundRepository, never()).findTopRoundWithProblems();
     }
 
     @Test
-    void 팔주차_다음은_일주차로_순환하여_다음_주제를_조회한다() {
+    void 팔주차_수요일이면_네_칸_뒤인_사주차로_순환하여_다음_주제를_조회한다() {
         SubmissionRepository submissionRepository = mock(SubmissionRepository.class);
         RoundRepository roundRepository = mock(RoundRepository.class);
         TopicRepository topicRepository = mock(TopicRepository.class);
@@ -352,53 +352,35 @@ class FeedbackServiceTest {
         Topic currentTopic = new Topic("8주차_주제", 8);
         Round closedRound = new Round(currentTopic, LocalDate.of(2026, 7, 6),
                 LocalDateTime.of(2026, 7, 6, 0, 0), LocalDateTime.of(2026, 7, 7, 0, 0));
-        when(roundRepository.findTopClosedRoundWithProblems(any()))
+        when(roundRepository.findTopRoundWithProblemsBefore(any()))
                 .thenReturn(Optional.of(closedRound));
-        when(topicRepository.findByTopicOrder(1)).thenReturn(Optional.of(new Topic("1주차_주제", 1)));
-
-        PeriodStats stats = newService(submissionRepository, roundRepository, topicRepository)
-                .aggregateStats(1L, FeedbackPeriod.WEEKLY);
-
-        assertThat(stats.nextTopic()).isEqualTo("1주차_주제");
-        verify(topicRepository).findByTopicOrder(1);
-        verify(topicRepository, never()).findByTopicOrder(9);
-        verify(roundRepository, never()).findTopRoundWithProblems();
-    }
-
-    /**
-     * 회귀 테스트: RoundSchedulerService가 23시에 미리 만들어 두는 "아직 안 끝난 익일 라운드"가
-     * DB에 함께 있어도, resolveNextTopic이 그 라운드가 아니라 마감된 라운드(topicOrder 3) 기준으로
-     * 다음 주제를 계산해야 한다. findTopRoundWithProblems로 되돌아가면(회귀) 미래 라운드
-     * (topicOrder 4)가 최신으로 잡혀 next=5가 되고, findByTopicOrder(5)는 스텁돼 있지 않으므로
-     * nextTopic이 null로 어긋나 이 테스트가 실패한다.
-     */
-    @Test
-    void 마감된_라운드와_아직_안_끝난_미래_라운드가_공존해도_마감된_라운드_기준으로_다음_주제를_계산한다() {
-        SubmissionRepository submissionRepository = mock(SubmissionRepository.class);
-        RoundRepository roundRepository = mock(RoundRepository.class);
-        TopicRepository topicRepository = mock(TopicRepository.class);
-        stubEmptyAggregates(submissionRepository);
-
-        Topic closedTopic = new Topic("3주차_주제", 3);
-        Round closedRound = new Round(closedTopic, LocalDate.of(2026, 7, 6),
-                LocalDateTime.of(2026, 7, 6, 0, 0), LocalDateTime.of(2026, 7, 7, 0, 0));
-        // 23시 스케줄러가 미리 만들어 둔, FIXED_NOW(2026-07-08 12:00) 기준 아직 안 끝난 익일 라운드.
-        Topic futureTopic = new Topic("4주차_주제", 4);
-        Round futureRound = new Round(futureTopic, LocalDate.of(2026, 7, 9),
-                LocalDateTime.of(2026, 7, 9, 0, 0), LocalDateTime.of(2026, 7, 9, 23, 59, 59));
-
-        when(roundRepository.findTopClosedRoundWithProblems(any()))
-                .thenReturn(Optional.of(closedRound));
-        // 회귀 시 호출될 구 메서드 — 미래 라운드를 리턴하도록 해서, 만약 프로덕션 코드가 이걸로
-        // 되돌아가면 next=5가 되어 아래 findByTopicOrder(4) 스텁을 못 타고 테스트가 실패하게 만든다.
-        when(roundRepository.findTopRoundWithProblems()).thenReturn(Optional.of(futureRound));
         when(topicRepository.findByTopicOrder(4)).thenReturn(Optional.of(new Topic("4주차_주제", 4)));
 
         PeriodStats stats = newService(submissionRepository, roundRepository, topicRepository)
                 .aggregateStats(1L, FeedbackPeriod.WEEKLY);
 
         assertThat(stats.nextTopic()).isEqualTo("4주차_주제");
+        verify(topicRepository).findByTopicOrder(4);
         verify(roundRepository, never()).findTopRoundWithProblems();
+    }
+
+    /** 수요일(FIXED_NOW) 기준 월요일 회차 주제 = 오늘 순번 + 남은 회차(목·금·토 3) + 1. 마감 여부와 무관하다. */
+    @Test
+    void 화요일에_본_주간_총평은_다음주_월요일_주제를_추천한다() {
+        SubmissionRepository submissionRepository = mock(SubmissionRepository.class);
+        RoundRepository roundRepository = mock(RoundRepository.class);
+        TopicRepository topicRepository = mock(TopicRepository.class);
+        stubEmptyAggregates(submissionRepository);
+        // 오늘(수) 회차 topicOrder 2 → 목3 금4 토5 → 다음 월요일 6
+        Round today = new Round(new Topic("2주차_주제", 2), LocalDate.of(2026, 7, 8),
+                LocalDateTime.of(2026, 7, 8, 0, 0), LocalDateTime.of(2026, 7, 8, 23, 59, 59));
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.of(today));
+        when(topicRepository.findByTopicOrder(6)).thenReturn(Optional.of(new Topic("6주차_주제", 6)));
+
+        PeriodStats stats = newService(submissionRepository, roundRepository, topicRepository)
+                .aggregateStats(1L, FeedbackPeriod.WEEKLY);
+
+        assertThat(stats.nextTopic()).isEqualTo("6주차_주제");
     }
 
     @Test
@@ -498,7 +480,7 @@ class FeedbackServiceTest {
     }
 
     @Test
-    void 같은_사용자_기간_통계면_캐시를_재사용하고_통계가_바뀌면_다시_호출한다() {
+    void 같은_사용자_기간이면_통계가_바뀌어도_캐시를_재사용하고_다른_사용자는_다시_호출한다() {
         Fixture f = new Fixture(this);
         when(f.provider.summarize(any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
         f.solved(1);
@@ -508,10 +490,11 @@ class FeedbackServiceTest {
         assertThat(second.feedback().summary()).isEqualTo("총평");
         verify(f.provider, times(1)).summarize(any(), any());
 
-        f.solved(2); // 새 제출로 통계 변경 → 키가 달라짐
-        f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
-        f.service.getPeriodicFeedbackWithStats(2L, FeedbackPeriod.WEEKLY); // 다른 사용자도 별도
-        verify(f.provider, times(3)).summarize(any(), any());
+        f.solved(2); // 새 제출로 통계가 바뀌어도 30분 안에는 총평을 재사용한다(통계 숫자는 실시간)
+        var third = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        assertThat(third.stats().languageCounts()).containsEntry(com.cocky.cockyserver.ai.dto.Language.JAVA, 2);
+        f.service.getPeriodicFeedbackWithStats(2L, FeedbackPeriod.WEEKLY); // 다른 사용자는 별도
+        verify(f.provider, times(2)).summarize(any(), any());
     }
 
     @Test
@@ -535,13 +518,25 @@ class FeedbackServiceTest {
     @Test
     void 캐시는_크기_제한을_넘으면_오래된_항목부터_버린다() {
         PeriodFeedbackCache cache = new PeriodFeedbackCache(2);
-        var stats = new PeriodStats(Map.of(), Map.of(), Map.of(), 0, 0, null);
         var fb = aiFeedback(FeedbackPeriod.ROUND);
-        cache.put(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND, stats), fb);
-        cache.put(new PeriodFeedbackCache.Key(2L, FeedbackPeriod.ROUND, stats), fb);
-        cache.put(new PeriodFeedbackCache.Key(3L, FeedbackPeriod.ROUND, stats), fb);
+        cache.put(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND), fb);
+        cache.put(new PeriodFeedbackCache.Key(2L, FeedbackPeriod.ROUND), fb);
+        cache.put(new PeriodFeedbackCache.Key(3L, FeedbackPeriod.ROUND), fb);
 
         assertThat(cache.size()).isEqualTo(2);
-        assertThat(cache.get(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND, stats))).isNull();
+        assertThat(cache.get(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND))).isNull();
+    }
+
+    @Test
+    void 캐시_항목은_30분이_지나면_만료된다() {
+        long[] now = {0L};
+        PeriodFeedbackCache cache = new PeriodFeedbackCache(10, 30 * 60 * 1000L, () -> now[0]);
+        var key = new PeriodFeedbackCache.Key(1L, FeedbackPeriod.WEEKLY);
+        cache.put(key, aiFeedback(FeedbackPeriod.WEEKLY));
+
+        now[0] = 29 * 60 * 1000L;
+        assertThat(cache.get(key)).isNotNull();
+        now[0] = 30 * 60 * 1000L;
+        assertThat(cache.get(key)).isNull();
     }
 }

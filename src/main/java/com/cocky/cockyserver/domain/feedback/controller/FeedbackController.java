@@ -21,8 +21,11 @@ public class FeedbackController {
 
     @GetMapping("/periodic")
     public ResponseEntity<PeriodFeedbackResponse> getPeriodicFeedback(
-            @AuthenticationPrincipal UserPrincipal principal, @RequestParam FeedbackPeriod period) {
-        return ResponseEntity.ok(PeriodFeedbackResponse.from(
-                feedbackService.getPeriodicFeedbackWithStats(principal.userId(), period)));
+            @AuthenticationPrincipal UserPrincipal principal, @RequestParam FeedbackPeriod period,
+            @RequestParam(defaultValue = "true") boolean summary) {
+        // summary=false면 AI 총평 없이 통계만 바로 돌려준다(aiSummary·studyRecommend는 null).
+        return ResponseEntity.ok(PeriodFeedbackResponse.from(summary
+                ? feedbackService.getPeriodicFeedbackWithStats(principal.userId(), period)
+                : feedbackService.getPeriodicStatsOnly(principal.userId(), period)));
     }
 }
