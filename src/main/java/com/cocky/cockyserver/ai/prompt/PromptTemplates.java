@@ -71,12 +71,12 @@ public final class PromptTemplates {
                 언어: %s
                 난이도: %s
                 난이도 기준: %s
-                이번 주 대주제: %s
+                이번 회차 주제: %s
                 회차 세부 유형: %s
                 지난 출제 유형(중복 회피): %s
                 요구사항: 위 유형과 겹치지 않는 새로운 문제. 난이도에 맞는 복잡도.
                 JSON 스키마로만 응답.
-                """.formatted(lang, diff, tierGuide(diff), req.weeklyTopic(), req.roundSubtype(), pastTypes);
+                """.formatted(lang, diff, tierGuide(diff), req.topic(), req.roundSubtype(), pastTypes);
         if (seenTitles != null && !seenTitles.isEmpty()) {
             base += "이미 이 회차에 있는 문제 제목(같은 제목·같은 소재 금지): " + String.join(", ", seenTitles) + "\n";
         }
@@ -95,7 +95,7 @@ public final class PromptTemplates {
             case EASY -> "프로그래밍을 막 배운 학생이 10~15분 안에 푸는 문제. "
                     + "입출력, 조건문, 반복문, 1차원 배열, 문자열 기본 연산만으로 풀려야 한다. "
                     + "그래프 탐색, 위상 정렬, DP, 재귀, 백트래킹, 우선순위 큐, 정렬 직접 구현이 필요한 문제는 금지. "
-                    + "대주제와 세부 유형이 어려우면 그 알고리즘을 쓰지 말고 소재나 기초 개념만 가져온다"
+                    + "주제와 세부 유형이 어려우면 그 알고리즘을 쓰지 말고 소재나 기초 개념만 가져온다"
                     + "(예: 그래프면 각 번호가 몇 번 나오는지 세기). 세부 유형보다 이 기준이 우선이다.";
             case NORMAL -> "세부 유형의 기본 형태를 그대로 적용하면 풀리는 문제. 알고리즘은 하나만 쓴다.";
             case HARD -> "세부 유형을 응용하거나 조건을 하나 더 얹은 문제. 30~60분 안에 풀 수 있어야 한다.";
@@ -228,7 +228,7 @@ public final class PromptTemplates {
                 언어별 푼 문제 수: %s
                 난이도별 푼 문제 수: %s
                 틀린 유형 빈도(제출 기준): %s
-                다음 기간 대주제: %s
+                다음 기간 주제: %s
                 """.formatted(period, stats.submissionCount(), stats.solvedCount(),
                 stats.languageCounts(), toTierNames(stats.difficultyCounts()),
                 stats.wrongTypeCounts(), next);

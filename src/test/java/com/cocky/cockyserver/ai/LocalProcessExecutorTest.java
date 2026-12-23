@@ -52,6 +52,30 @@ class LocalProcessExecutorTest {
         assertTrue(r.timedOut());
     }
 
+    @Test
+    void 한글_5000자_출력이_4KB_경계에서_깨지지_않는다() {
+        assumeTrue(pythonAvailable(), "python 미설치 — 스킵");
+        LocalProcessExecutor exec = executor(10000);
+        String code = "import sys\nsys.stdout.reconfigure(encoding='utf-8')\nprint('가' * 5000)";
+
+        ExecResult r = exec.run(new ExecRequest(Language.PYTHON, code, ""));
+
+        assertTrue(r.success(), "stderr/exit: " + r.compileError());
+        assertEquals("가".repeat(5000), r.stdout().strip());
+    }
+
+    @Test
+    void 출력이_1MB를_넘으면_실패로_처리한다() {
+        assumeTrue(pythonAvailable(), "python 미설치 — 스킵");
+        LocalProcessExecutor exec = executor(10000);
+        String code = "import sys\nwhile True:\n    sys.stdout.write('x' * 65536)";
+
+        ExecResult r = exec.run(new ExecRequest(Language.PYTHON, code, ""));
+
+        assertTrue(!r.success());
+        assertTrue(r.compileError().contains("출력이 너무 큽니다"), "compileError: " + r.compileError());
+    }
+
     private boolean pythonAvailable() {
         String cmd = System.getProperty("os.name").toLowerCase().contains("win") ? "python" : "python3";
         try {
