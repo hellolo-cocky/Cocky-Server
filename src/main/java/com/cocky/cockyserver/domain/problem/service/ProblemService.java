@@ -2,7 +2,7 @@ package com.cocky.cockyserver.domain.problem.service;
 
 import com.cocky.cockyserver.domain.problem.dto.ProblemDetailResponse;
 import com.cocky.cockyserver.domain.problem.dto.ProblemListItemResponse;
-import com.cocky.cockyserver.domain.problem.dto.ProblemPageResponse;
+import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.problem.dto.ProblemSort;
 import com.cocky.cockyserver.domain.problem.dto.ProblemSummaryResponse;
 import com.cocky.cockyserver.domain.problem.dto.RoundProblemsResponse;
@@ -93,9 +93,11 @@ public class ProblemService {
      * ACCURACY_ASC/DESC는 상세와 같은 정답률(유저 기준, 소수 1자리)로 정렬하고 제출 0건(null)은 맨 뒤로 보낸다.
      */
     @Transactional(readOnly = true)
-    public ProblemPageResponse getProblems(Language language, Difficulty difficulty, String keyword,
+    public PageResponse<ProblemListItemResponse> getProblems(Language language, Difficulty difficulty, String keyword,
                                             ProblemSort sort, int page, int size) {
         LocalDateTime now = LocalDateTime.now(clock);
+        // 게시판 검색과 같이 앞뒤 공백을 지우고, 비었으면 검색어 없음으로 본다.
+        keyword = (keyword == null || keyword.isBlank()) ? null : keyword.strip();
         // page<0, size<=0이면 PageRequest가 예외를 던져 500이 났다 — 게시판처럼 범위를 맞추고 size는 최대 100.
         Pageable pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100));
         Page<Problem> problems;
@@ -111,7 +113,7 @@ public class ProblemService {
                     : problemRepository.searchOpenOrderByLatest(now, language, difficulty, keyword, pageable);
             stats = statsByProblemId(problems.getContent());
         }
-        return ProblemPageResponse.from(problems.map(
+        return PageResponse.from(problems.map(
                 problem -> ProblemListItemResponse.of(problem, stats.getOrDefault(problem.getId(), NO_SUBMISSIONS))));
     }
 

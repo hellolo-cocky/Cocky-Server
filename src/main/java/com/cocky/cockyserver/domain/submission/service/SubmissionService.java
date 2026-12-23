@@ -201,7 +201,7 @@ public class SubmissionService {
         }
 
         Round round = problem.getRound();
-        if (!round.isActive() || LocalDateTime.now(clock).isAfter(round.getCloseAt())) {
+        if (!round.isActive() || !LocalDateTime.now(clock).isBefore(round.getCloseAt().plusSeconds(1))) {
             throw new RoundClosedException("마감된 회차의 문제입니다. roundId=" + round.getId());
         }
 

@@ -48,8 +48,8 @@ class AiSmokeTest {
                 "동적 프로그래밍", "메모이제이션", List.of(), List.of());
 
         var outcome = service.generate(req);
-        assertTrue(outcome.complete(), "실패 조합: " + outcome.failures());
-        List<GeneratedProblem> problems = outcome.problems();
+        assertTrue(OutcomeTestSupport.complete(outcome), "실패 조합: " + OutcomeTestSupport.failures(outcome));
+        List<GeneratedProblem> problems = OutcomeTestSupport.problems(outcome);
         assertFalse(problems.isEmpty());
         assertFalse(problems.get(0).statement().isBlank());
     }

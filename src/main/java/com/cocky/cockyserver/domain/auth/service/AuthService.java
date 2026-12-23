@@ -16,6 +16,7 @@ import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,7 +50,7 @@ public class AuthService {
         this.userRepository = userRepository;
         this.jwtProvider = jwtProvider;
         this.adminEmails = Arrays.stream(adminEmails.split(","))
-                .map(String::trim)
+                .map(email -> email.trim().toLowerCase(Locale.ROOT))
                 .filter(email -> !email.isEmpty())
                 .collect(Collectors.toUnmodifiableSet());
     }
@@ -131,12 +132,23 @@ public class AuthService {
     private User syncProfile(User user, DataGsmUserInfoResponse userInfo) {
         DataGsmStudentInfo student = userInfo.student();
         user.updateProfile(student.name(), student.grade(), student.classNum(), student.number(), student.major());
+        // ADMIN_EMAILS를 바꾸면 이미 가입한 사용자도 다음 로그인에 반영한다.
+        // 목록이 비어 있으면(미설정) DB에서 직접 정한 관리자를 의도치 않게 강등하지 않도록 건드리지 않는다.
+        if (!adminEmails.isEmpty()) {
+            user.updateRole(resolveRole(userInfo.email()));
+        }
         return user;
+    }
+
+    /** 이메일은 대소문자를 구분하지 않고 비교한다. */
+    private Role resolveRole(String email) {
+        boolean admin = email != null && adminEmails.contains(email.trim().toLowerCase(Locale.ROOT));
+        return admin ? Role.ADMIN : Role.STUDENT;
     }
 
     private User registerUser(DataGsmUserInfoResponse userInfo) {
         DataGsmStudentInfo student = userInfo.student();
-        Role role = adminEmails.contains(userInfo.email()) ? Role.ADMIN : Role.STUDENT;
+        Role role = resolveRole(userInfo.email());
         User user = new User(
                 userInfo.id(),
                 userInfo.email(),

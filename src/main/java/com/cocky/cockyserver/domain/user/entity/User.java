@@ -90,6 +90,10 @@ public class User {
         this.department = department;
     }
 
+    public void updateRole(Role role) {
+        this.role = role;
+    }
+
     public void updateRefreshToken(String refreshToken) {
         this.refreshToken = refreshToken;
     }

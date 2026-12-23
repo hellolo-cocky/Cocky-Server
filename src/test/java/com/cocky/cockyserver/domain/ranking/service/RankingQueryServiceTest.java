@@ -6,6 +6,7 @@ import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
 import com.cocky.cockyserver.domain.ranking.dto.RankingEntryResponse;
+import com.cocky.cockyserver.domain.ranking.dto.RankingView;
 import com.cocky.cockyserver.domain.ranking.entity.RankingSnapshot;
 import com.cocky.cockyserver.domain.ranking.entity.ScopeType;
 import com.cocky.cockyserver.domain.round.entity.Round;
@@ -247,6 +248,50 @@ class RankingQueryServiceTest {
         // 진행 중 회차 조회(없음 → 스냅샷 경로), 최신 라운드 id, 현재 스냅샷(join fetch user), 직전 라운드 id,
         // 직전 순위 Map, solvedCount group by = 6
         assertThat(statistics.getPrepareStatementCount()).isEqualTo(6);
+    }
+
+    @Test
+    void 회차를_날짜_순서와_다르게_만들어도_회차_날짜가_가장_늦은_회차가_최신이다() {
+        // id는 DAY2 회차가 더 작지만 날짜는 DAY2가 더 늦다 — 날짜 기준 최신은 DAY2 회차여야 한다.
+        Round later = persistRound(DAY2);
+        Round earlier = persistRound(DAY1);
+        twoDaySnapshot(later, a, 1);
+        twoDaySnapshot(earlier, a, 3);
+        flushAndClear();
+
+        RankingView view = rankingQueryService.getRankingView(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+
+        assertThat(view.roundId()).isEqualTo(later.getId());
+        assertThat(view.roundDate()).isEqualTo(DAY2);
+        // 직전 회차(DAY1)는 순위 3 → 현재 순위 1이라 rankChange는 +2(상승)다. id 기준이었다면 부호가 거꾸로다.
+        assertThat(view.entries().get(0).rankChange()).isEqualTo(2);
+    }
+
+    @Test
+    void 스냅샷_랭킹_응답은_live가_false이고_회차_정보와_계산_시각을_담는다() {
+        Round round = persistRound(DAY1);
+        twoDaySnapshot(round, a, 1);
+        flushAndClear();
+
+        RankingView view = rankingQueryService.getRankingView(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+
+        assertThat(view.live()).isFalse();
+        assertThat(view.roundId()).isEqualTo(round.getId());
+        assertThat(view.roundDate()).isEqualTo(DAY1);
+        assertThat(view.calculatedAt()).isEqualTo(LocalDateTime.of(2026, 7, 8, 0, 0));
+    }
+
+    @Test
+    void 주간_스냅샷_응답은_기간_시작과_끝을_담는다() {
+        weeklySnapshot(DAY1, a, 1);
+        flushAndClear();
+
+        RankingView view = rankingQueryService.getRankingView(PeriodType.WEEKLY, ScopeType.SCHOOL);
+
+        assertThat(view.live()).isFalse();
+        assertThat(view.periodStart()).isEqualTo(DAY1);
+        assertThat(view.periodEnd()).isEqualTo(DAY1.plusDays(5));
+        assertThat(view.roundId()).isNull();
     }
 
     @Test

@@ -130,7 +130,7 @@ class FeedbackServiceTest {
         com.cocky.cockyserver.domain.round.entity.Round open = new com.cocky.cockyserver.domain.round.entity.Round(
                 new Topic("t", 1), now.toLocalDate(), now.toLocalDate().atStartOfDay(),
                 now.toLocalDate().atTime(23, 59, 59));
-        when(roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(now, now))
+        when(roundRepository.findOpenRound(now))
                 .thenReturn(Optional.of(open));
 
         serviceAt(now, submissionRepository, roundRepository).aggregateStats(1L, FeedbackPeriod.ROUND);
@@ -396,7 +396,7 @@ class FeedbackServiceTest {
 
             stubEmptyAggregates(submissionRepository);
             // ROUND는 열린/마감 회차가 있어야 집계 구간이 생긴다.
-            when(roundRepository.findByActiveTrueAndOpenAtLessThanEqualAndCloseAtAfter(any(), any()))
+            when(roundRepository.findOpenRound(any()))
                     .thenReturn(Optional.of(new com.cocky.cockyserver.domain.round.entity.Round(
                             new Topic("t", 1), FIXED_NOW.toLocalDate(), FIXED_NOW.toLocalDate().atStartOfDay(),
                             FIXED_NOW.toLocalDate().atTime(23, 59, 59))));

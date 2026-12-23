@@ -34,4 +34,21 @@ class ProblemSortTest {
         assertThatThrownBy(() -> ProblemSort.parse("")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ProblemSort.parse("createdAt,asc")).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @org.junit.jupiter.api.Test
+    void 탭이_섞인_값도_변환한다() {
+        assertThat(ProblemSort.parse("accuracy ,"+"\t"+"desc")).isEqualTo(ProblemSort.ACCURACY_DESC);
+        assertThat(ProblemSort.parse("accuracy"+"\t,"+"\tdesc")).isEqualTo(ProblemSort.ACCURACY_DESC);
+    }
+
+    @org.junit.jupiter.api.Test
+    void 터키어_로케일에서도_i가_바뀌지_않는다() {
+        java.util.Locale original = java.util.Locale.getDefault();
+        try {
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr-TR"));
+            assertThat(ProblemSort.parse("difficulty")).isEqualTo(ProblemSort.DIFFICULTY);
+        } finally {
+            java.util.Locale.setDefault(original);
+        }
+    }
 }

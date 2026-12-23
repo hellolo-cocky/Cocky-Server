@@ -161,6 +161,25 @@ class SubmissionServiceTest {
     }
 
     @Test
+    void closeAt과_같은_초에는_아직_마감이_아니고_다음_초부터_마감이다() {
+        // closeAt이 23:59:59 같은 "초" 단위 값이므로, 그 초가 끝나기 전(now == closeAt)에는 제출을 받는다.
+        // 회차 검사를 통과했다면 다음 단계(테스트케이스 없음)에서 막힌다.
+        Round open = new Round(new Topic("배열", 1), LocalDate.of(2026, 7, 8),
+                LocalDateTime.of(2026, 7, 8, 0, 0), NOW);
+        open.activate();
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem(open, Language.PYTHON, Difficulty.NORMAL)));
+        assertThrows(com.cocky.cockyserver.domain.submission.exception.TestCaseNotConfiguredException.class,
+                () -> submissionService.submit(USER_ID, request(Language.PYTHON)));
+
+        Round closed = new Round(new Topic("배열", 1), LocalDate.of(2026, 7, 8),
+                LocalDateTime.of(2026, 7, 8, 0, 0), NOW.minusSeconds(1));
+        closed.activate();
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem(closed, Language.PYTHON, Difficulty.NORMAL)));
+        assertThrows(RoundClosedException.class,
+                () -> submissionService.submit(USER_ID, request(Language.PYTHON)));
+    }
+
+    @Test
     void acVerdictAwardsDifficultyBaseScoreAndRotatesLatest() {
         Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
         User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
