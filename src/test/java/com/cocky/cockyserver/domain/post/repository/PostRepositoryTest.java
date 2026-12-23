@@ -49,6 +49,32 @@ class PostRepositoryTest {
     }
 
     @Test
+    void 검색어의_퍼센트와_밑줄은_와일드카드가_아니라_문자_그대로_검색한다() {
+        persistPost(PostCategory.INFO, "a_b 팁", "내용");
+        persistPost(PostCategory.INFO, "100% 확률", "내용");
+        persistPost(PostCategory.INFO, "100점 만점", "내용");
+        persistPost(PostCategory.INFO, "axb 글", "내용");
+        entityManager.flush();
+
+        assertThat(postRepository.search(null, "_", PageRequest.of(0, 20)).getContent())
+                .extracting(Post::getTitle).containsExactly("a_b 팁");
+        assertThat(postRepository.search(null, "100%", PageRequest.of(0, 20)).getContent())
+                .extracting(Post::getTitle).containsExactly("100% 확률");
+        assertThat(postRepository.search(null, "a_b", PageRequest.of(0, 20)).getContent())
+                .extracting(Post::getTitle).containsExactly("a_b 팁");
+    }
+
+    @Test
+    void 검색어의_느낌표도_문자_그대로_검색한다() {
+        persistPost(PostCategory.INFO, "대박!", "내용");
+        persistPost(PostCategory.INFO, "대박", "내용");
+        entityManager.flush();
+
+        assertThat(postRepository.search(null, "대박!", PageRequest.of(0, 20)).getContent())
+                .extracting(Post::getTitle).containsExactly("대박!");
+    }
+
+    @Test
     void categoryFilterAndNullMeansAll() {
         persistPost(PostCategory.QUESTION, "질문", "내용");
         persistPost(PostCategory.NOTICE, "공지", "내용");

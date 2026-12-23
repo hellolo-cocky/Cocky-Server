@@ -3,7 +3,7 @@ package com.cocky.cockyserver.domain.post.service;
 import com.cocky.cockyserver.domain.post.dto.PostCreateRequest;
 import com.cocky.cockyserver.domain.post.dto.PostDetailResponse;
 import com.cocky.cockyserver.domain.post.dto.PostListItemResponse;
-import com.cocky.cockyserver.domain.post.dto.PostPageResponse;
+import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.post.entity.Post;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
 import com.cocky.cockyserver.domain.post.exception.PostForbiddenException;
@@ -29,11 +29,11 @@ public class PostService {
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
-    public PostPageResponse getPosts(Long viewerId, PostCategory category, String keyword, int page, int size) {
+    public PageResponse<PostListItemResponse> getPosts(Long viewerId, PostCategory category, String keyword, int page, int size) {
         String normalizedKeyword = (keyword == null || keyword.isBlank()) ? null : keyword.strip();
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE));
         Page<Post> posts = postRepository.search(category, normalizedKeyword, pageable);
-        return PostPageResponse.from(posts.map(post -> PostListItemResponse.of(post, viewerId)));
+        return PageResponse.from(posts.map(post -> PostListItemResponse.of(post, viewerId)));
     }
 
     @Transactional(readOnly = true)

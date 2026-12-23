@@ -17,13 +17,13 @@ public interface PostRepository extends JpaRepository<Post, Long> {
      */
     @Query(value = "select p from Post p join fetch p.user where "
             + "(:category is null or p.category = :category) "
-            + "and (:keyword is null or p.title like concat('%', :keyword, '%') "
-            + "or p.content like concat('%', :keyword, '%')) "
+            + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
+            + "or p.content like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!') "
             + "order by p.id desc",
             countQuery = "select count(p) from Post p where "
                     + "(:category is null or p.category = :category) "
-                    + "and (:keyword is null or p.title like concat('%', :keyword, '%') "
-                    + "or p.content like concat('%', :keyword, '%'))")
+                    + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
+                    + "or p.content like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!')")
     Page<Post> search(@Param("category") PostCategory category, @Param("keyword") String keyword,
             Pageable pageable);
 }
