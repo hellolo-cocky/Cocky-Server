@@ -6,15 +6,22 @@ import com.cocky.cockyserver.domain.post.entity.Post;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
 import com.cocky.cockyserver.domain.user.entity.Role;
 import com.cocky.cockyserver.domain.user.entity.User;
+import com.cocky.cockyserver.global.config.ClockConfig;
+import com.cocky.cockyserver.global.config.JpaAuditingConfig;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.PageRequest;
 
-/** 검색 쿼리(제목·내용 LIKE, category 필터, 최신순)를 실제 JPQL로 검증한다. */
+/**
+ * 검색 쿼리(제목·내용 LIKE, category 필터, 최신순)를 실제 JPQL로 검증한다. User의 created_at은 JPA Auditing이
+ * 채우므로 JpaAuditingConfig를 가져온다(없으면 다른 테스트의 실행 순서에 따라 NOT NULL로 실패한다).
+ */
 @DataJpaTest
+@Import({JpaAuditingConfig.class, ClockConfig.class})
 class PostRepositoryTest {
 
     @Autowired

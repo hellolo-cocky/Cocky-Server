@@ -7,6 +7,8 @@ import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
 import com.cocky.cockyserver.domain.round.entity.Round;
 import com.cocky.cockyserver.domain.topic.entity.Topic;
+import com.cocky.cockyserver.global.config.ClockConfig;
+import com.cocky.cockyserver.global.config.JpaAuditingConfig;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -14,10 +16,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 @DataJpaTest
+@Import({JpaAuditingConfig.class, ClockConfig.class})
 class ProblemRepositoryTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 7, 15, 12, 0);
@@ -28,8 +32,11 @@ class ProblemRepositoryTest {
     @Autowired
     private EntityManager entityManager;
 
+    /** topic.topic_order는 유니크라 헬퍼가 주제를 만들 때마다 순번을 올린다. */
+    private int topicSeq = 0;
+
     private Round persistRound(LocalDateTime openAt, LocalDateTime closeAt) {
-        Topic topic = new Topic("배열", 1);
+        Topic topic = new Topic("배열", ++topicSeq);
         entityManager.persist(topic);
         Round round = new Round(topic, LocalDate.of(2026, 7, 15), openAt, closeAt);
         entityManager.persist(round);
