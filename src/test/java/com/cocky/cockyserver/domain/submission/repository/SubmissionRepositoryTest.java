@@ -40,7 +40,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 // 기본적으로 JpaAuditingConfig를 스캔하지 않으므로 명시적으로 가져와야 NOT NULL 제약을 만족한다.
 // generate_statistics: 풀이 기록 목록이 N+1 없이 고정된 쿼리 수로 나가는지(prepareStatementCount) 확인하려고 켠다.
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
-@Import(JpaAuditingConfig.class)
+@Import({JpaAuditingConfig.class, com.cocky.cockyserver.global.config.ClockConfig.class})
 class SubmissionRepositoryTest {
 
     private static final LocalDateTime PERIOD_START = LocalDateTime.of(2026, 7, 6, 0, 0);

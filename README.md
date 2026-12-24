@@ -44,10 +44,9 @@ cp .env.example .env
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | 허용 origin(콤마 구분) |
 | `DATAGSM_CLIENT_ID` / `DATAGSM_CLIENT_SECRET` / `DATAGSM_REDIRECT_URI` | 없음 | DataGSM OAuth 로그인 |
 | `ADMIN_EMAILS` | 없음 | 자동 가입 시 ADMIN 권한을 줄 이메일(콤마 구분) |
-| `JUDGE_ENGINE` | `stub` | 채점 엔진: `stub` · `runner` · `judge0` |
+| `JUDGE_ENGINE` | `stub` | 채점 엔진: `stub` · `runner` |
 | `RUNNER_URL` / `RUNNER_TOKEN` | 없음 | `runner`일 때 필수(비면 기동 실패) |
 | `RUNNER_MAX_CONCURRENT` | `2` | runner 동시 채점 수. cocky-runner 쪽 설정과 같게 맞춘다 |
-| `JUDGE0_URL` / `JUDGE0_TOKEN` | 없음 | `judge0`일 때 사용 |
 | `OPENAI_API_KEY` | 없음 | 비우면 AI 데모 모드 |
 | `OPENAI_BASE_URL` | OpenAI | Claude 호환 엔드포인트 등으로 교체 가능 |
 | `OPENAI_JSON_MODE` | `true` | Claude 호환 엔드포인트는 `false` |
@@ -56,7 +55,7 @@ cp .env.example .env
 | `AI_INSTANT_FEEDBACK_TIMEOUT_MS` / `AI_INSTANT_FEEDBACK_MAX_ATTEMPTS` | `10000` / `2` | 제출 직후 AI 피드백 타임아웃·총 시도 횟수 |
 | `JPA_SHOW_SQL` | `false` | SQL 로그 출력 |
 
-`prod` 프로필에서는 `stub` 엔진이나 `judge0` URL 누락으로 인한 stub 폴백이 기동 실패로 처리된다.
+`prod` 프로필에서는 `stub` 엔진(미설정 포함)이 기동 실패로 처리된다.
 
 ## 구조 요약
 
@@ -64,7 +63,7 @@ cp .env.example .env
 com.cocky.cockyserver
 ├─ domain/    auth · user · problem · round · submission · run · feedback · ranking · topic · admin · post
 ├─ ai/        AI 모듈 (port 인터페이스 + OpenAI 구현 + 데모 구현)
-├─ infra/     채점 엔진 어댑터 (runner · judge0 · stub)
+├─ infra/     채점 엔진 어댑터 (runner · stub)
 └─ global/    보안(JWT)·예외 처리·헬스체크 등 공통
 ```
 

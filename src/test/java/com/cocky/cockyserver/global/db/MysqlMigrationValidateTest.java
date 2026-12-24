@@ -1,8 +1,16 @@
 package com.cocky.cockyserver.global.db;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
+import com.cocky.cockyserver.domain.post.repository.PostRepository;
+import com.cocky.cockyserver.domain.problem.repository.ProblemRepository;
+import com.cocky.cockyserver.domain.ranking.entity.ScopeType;
+import com.cocky.cockyserver.domain.ranking.repository.RankingSnapshotRepository;
+import com.cocky.cockyserver.global.entity.PeriodType;
+import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -49,5 +57,46 @@ class MysqlMigrationValidateTest {
 
         assertThat(applied).isGreaterThan(0);
         assertThat(failed).isZero();
+    }
+
+    @Autowired
+    ProblemRepository problemRepository;
+
+    @Autowired
+    PostRepository postRepository;
+
+    @Autowired
+    RankingSnapshotRepository rankingSnapshotRepository;
+
+    // 검색어 없음 / LIKE 와일드카드("%", "_")가 들어간 검색어. H2가 아니라 실제 MySQL에서 JPQL이 SQL로
+    // 번역되어 실행되는지(replace/escape 구문 포함)를 확인한다.
+    private static final String[] KEYWORDS = {null, "%", "_"};
+
+    @Test
+    void 문제_목록_검색_쿼리_3개가_검색어_없음과_와일드카드에서_MySQL로_실행된다() {
+        LocalDateTime now = LocalDateTime.now();
+        for (String keyword : KEYWORDS) {
+            assertThatCode(() -> {
+                problemRepository.searchOpenOrderByLatest(now, null, null, keyword, PageRequest.of(0, 20));
+                problemRepository.searchOpenAll(now, null, null, keyword);
+                problemRepository.searchOpenOrderByDifficulty(now, null, null, keyword, PageRequest.of(0, 20));
+            }).as("keyword=%s", keyword).doesNotThrowAnyException();
+        }
+    }
+
+    @Test
+    void 게시판_검색이_검색어_없음과_와일드카드에서_MySQL로_실행된다() {
+        for (String keyword : KEYWORDS) {
+            assertThatCode(() -> postRepository.search(null, keyword, PageRequest.of(0, 20)))
+                    .as("keyword=%s", keyword).doesNotThrowAnyException();
+        }
+    }
+
+    @Test
+    void 랭킹의_최신_회차와_직전_회차_조회가_MySQL로_실행된다() {
+        assertThatCode(() -> {
+            rankingSnapshotRepository.findLatestRoundId(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+            rankingSnapshotRepository.findPreviousRoundId(PeriodType.TWO_DAY, ScopeType.SCHOOL, 1L);
+        }).doesNotThrowAnyException();
     }
 }

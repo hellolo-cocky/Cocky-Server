@@ -4,6 +4,7 @@ import com.cocky.cockyserver.global.entity.PeriodType;
 import com.cocky.cockyserver.domain.user.entity.User;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
@@ -18,9 +19,12 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import lombok.NoArgsConstructor;
 
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Feedback {
@@ -50,6 +54,7 @@ public class Feedback {
     @Column(name = "period_end", nullable = false)
     private LocalDate periodEnd;
 
+    @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -61,6 +66,5 @@ public class Feedback {
         this.score = score;
         this.periodStart = periodStart;
         this.periodEnd = periodEnd;
-        this.createdAt = LocalDateTime.now();
     }
 }

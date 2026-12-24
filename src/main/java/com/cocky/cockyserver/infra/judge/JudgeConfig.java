@@ -1,9 +1,6 @@
 package com.cocky.cockyserver.infra.judge;
 
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
-import com.cocky.cockyserver.infra.judge0.Judge0Adapter;
-import com.cocky.cockyserver.infra.judge0.Judge0Config;
-import com.cocky.cockyserver.infra.judge0.Judge0Properties;
 import com.cocky.cockyserver.infra.runner.RunnerConfig;
 import com.cocky.cockyserver.infra.runner.RunnerJudgeAdapter;
 import com.cocky.cockyserver.infra.runner.RunnerProperties;
@@ -29,20 +26,19 @@ import org.springframework.web.client.RestClient;
  *
  * <ul>
  *   <li>{@code runner}: cocky-runner. runner.url/token이 비어 있으면 기동 실패.</li>
- *   <li>{@code judge0}: Judge0. judge0.url이 비어 있으면 스텁으로 폴백(기존 동작).</li>
  *   <li>{@code stub}(기본): 항상 가짜 결과. 채점 VM이 없는 개발/데모 환경용.</li>
  * </ul>
  *
- * <p>{@code prod} 프로필에서는 stub(미설정 포함)과 judge0 URL 누락으로 인한 stub 폴백을 기동 실패로
+ * <p>{@code prod} 프로필에서는 stub(미설정 포함)을 기동 실패로
  * 막는다 — 운영에서 가짜 채점 결과가 조용히 나가는 것을 방지.
  *
- * <p>각 구현체 빈({@code Judge0Adapter}/{@code RunnerJudgeAdapter}/{@code StubJudgeService})은 자기
+ * <p>각 구현체 빈({@code RunnerJudgeAdapter}/{@code StubJudgeService})은 자기
  * 설정 클래스가 {@code @Lazy}로 등록하고, 여기서는 {@link ObjectProvider}로 고른 하나만 실제로
  * 생성한다. 이 구현체들이 모두 {@link JudgeService} 타입 후보라 {@link #judgeService}에
  * {@link Primary}를 붙여 {@code SubmissionService} 같은 주입 지점의 모호성을 없앤다.
  */
 @Configuration
-@Import({Judge0Config.class, RunnerConfig.class, StubConfig.class})
+@Import({RunnerConfig.class, StubConfig.class})
 @EnableConfigurationProperties(JudgeProperties.class)
 public class JudgeConfig {
 
@@ -64,10 +60,8 @@ public class JudgeConfig {
     @Bean
     @Primary
     public JudgeService judgeService(JudgeProperties judgeProperties,
-                                     Judge0Properties judge0Properties,
                                      RunnerProperties runnerProperties,
                                      Environment environment,
-                                     ObjectProvider<Judge0Adapter> judge0AdapterProvider,
                                      ObjectProvider<RunnerJudgeAdapter> runnerAdapterProvider,
                                      ObjectProvider<StubJudgeService> stubProvider) {
         String engine = judgeProperties.engine() == null
@@ -84,29 +78,17 @@ public class JudgeConfig {
                 log.info("채점 엔진: RunnerJudgeAdapter (url={})", runnerProperties.url());
                 yield runnerAdapterProvider.getObject();
             }
-            case "judge0" -> {
-                if (isBlank(judge0Properties.url())) {
-                    if (prod) {
-                        throw new IllegalStateException(
-                                "prod 환경에서 judge.engine=judge0이면 JUDGE0_URL을 설정해야 합니다 (stub 폴백 불가).");
-                    }
-                    log.warn("judge.engine=judge0이지만 JUDGE0_URL 미설정 — StubJudgeService로 폴백합니다.");
-                    yield stubProvider.getObject();
-                }
-                log.info("채점 엔진: Judge0Adapter (url={})", judge0Properties.url());
-                yield judge0AdapterProvider.getObject();
-            }
             case "stub", "" -> {
                 if (prod) {
                     throw new IllegalStateException(
-                            "prod 환경에서는 JUDGE_ENGINE을 runner 또는 judge0로 설정해야 합니다 "
+                            "prod 환경에서는 JUDGE_ENGINE을 runner로 설정해야 합니다 "
                                     + "(현재: stub 또는 미설정 — stub 불가).");
                 }
                 log.warn("채점 엔진: StubJudgeService (judge.engine={})", engine.isEmpty() ? "(미설정)" : engine);
                 yield stubProvider.getObject();
             }
             default -> throw new IllegalStateException(
-                    "지원하지 않는 judge.engine 값입니다: '" + judgeProperties.engine() + "' (judge0 | runner | stub)");
+                    "지원하지 않는 judge.engine 값입니다: '" + judgeProperties.engine() + "' (runner | stub)");
         };
     }
 

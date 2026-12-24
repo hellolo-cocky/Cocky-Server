@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.cocky.cockyserver.ai.dto.Difficulty;
 import com.cocky.cockyserver.ai.dto.FeedbackCategory;
 import com.cocky.cockyserver.ai.dto.FeedbackItem;
+import com.cocky.cockyserver.ai.dto.GenerationRequest;
 import com.cocky.cockyserver.ai.dto.InstantFeedback;
 import com.cocky.cockyserver.ai.dto.Language;
 import com.cocky.cockyserver.ai.dto.Period;
@@ -16,6 +17,35 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class PromptTemplatesTest {
+
+    private static GenerationRequest genReq() {
+        return GenerationRequest.fullRound("그래프", "위상 정렬", List.of(), List.of());
+    }
+
+    @Test
+    void 출제_프롬프트에_난이도별_기준_문구가_들어간다() {
+        String easy = PromptTemplates.generationUser(genReq(), Language.C, Difficulty.EASY);
+        String normal = PromptTemplates.generationUser(genReq(), Language.C, Difficulty.NORMAL);
+        String hard = PromptTemplates.generationUser(genReq(), Language.C, Difficulty.HARD);
+
+        assertThat(easy).contains("난이도 기준: ", "10~15분", "1차원 배열", "위상 정렬", "세부 유형보다 이 기준이 우선이다");
+        assertThat(easy).doesNotContain("알고리즘은 하나만 쓴다", "30~60분");
+        assertThat(normal).contains("난이도 기준: 세부 유형의 기본 형태를 그대로 적용하면 풀리는 문제. 알고리즘은 하나만 쓴다.");
+        assertThat(normal).doesNotContain("10~15분", "30~60분");
+        assertThat(hard).contains("난이도 기준: 세부 유형을 응용하거나 조건을 하나 더 얹은 문제. 30~60분");
+        assertThat(hard).doesNotContain("10~15분", "알고리즘은 하나만 쓴다");
+    }
+
+    @Test
+    void 재시도와_seenTitles가_있어도_난이도_기준이_들어간다() {
+        for (Difficulty d : Difficulty.values()) {
+            String p = PromptTemplates.generationUser(genReq(), Language.PYTHON, d, "예제 출력 불일치",
+                    List.of("숫자 세기"));
+
+            assertThat(p).contains("난이도 기준: " + PromptTemplates.tierGuide(d));
+            assertThat(p).contains("직전 시도 실패 사유: 예제 출력 불일치", "숫자 세기");
+        }
+    }
 
     @Test
     void 제출_코드가_code_태그를_닫아도_구분자_밖으로_빠져나가지_못한다() {
@@ -48,7 +78,7 @@ class PromptTemplatesTest {
         String p = PromptTemplates.INSTANT_SYSTEM;
 
         assertThat(p).contains("10점", "감점 이유를 반드시", "6~8점", "5점 이하",
-                "짧다는 이유로 감점하지 않는다", "하드코딩");
+                "코드 가독성(감점표)", "중복 import", "-2", "빈 줄 개수는 감점하지 않는다", "score와 일치", "하드코딩");
     }
 
     @Test

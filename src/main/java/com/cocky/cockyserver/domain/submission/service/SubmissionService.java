@@ -58,10 +58,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Judge0 동기 채점(wait=true)과 AI 즉시 피드백 호출은 모두 초 단위로 걸릴 수 있어
+ * 동기 채점과 AI 즉시 피드백 호출은 모두 초 단위로 걸릴 수 있어
  * DB 트랜잭션 안에 두지 않는다 — 커넥션을 물고 외부 API를 기다리면 마감 직전 동시
  * 제출이 몰릴 때 커넥션 풀이 고갈된다. 그래서 검증/조회(짧은 읽기 트랜잭션) →
- * Judge0 채점(트랜잭션 밖) → AI 즉시 피드백(트랜잭션 밖) → is_latest 갱신·저장·
+ * 채점(트랜잭션 밖) → AI 즉시 피드백(트랜잭션 밖) → is_latest 갱신·저장·
  * 피드백 반영(짧은 쓰기 트랜잭션) 순으로 쪼갠다.
  *
  * <p>같은 클래스의 메서드를 {@code @Transactional}로만 나누면 self-invocation 때문에
@@ -131,7 +131,7 @@ public class SubmissionService {
     }
 
     /**
-     * AI 즉시 피드백 호출. Judge0와 같은 이유로 트랜잭션 밖에서 수행 —
+     * AI 즉시 피드백 호출. 채점과 같은 이유로 트랜잭션 밖에서 수행 —
      * 외부 API 대기 중 DB 커넥션을 물고 있지 않는다. 모듈 내부 재시도가
      * 소진되어 {@link InstantFeedbackFailedException}이 나면 null로 흡수하고
      * 채점 결과 저장 자체는 막지 않는다.
@@ -155,20 +155,32 @@ public class SubmissionService {
 
     /**
      * 같은 사용자·문제·코드로 이전에 받은 AI 피드백(채점 결과가 같고 점수·이유가 모두 있는 것). 없으면 null.
-     * DB의 '=' 비교는 대소문자를 구분하지 않으므로 코드 비교는 Java equals로 한다.
+     * DB의 '=' 비교는 대소문자를 구분하지 않으므로 코드 비교는 Java에서 한다(빈 줄·줄 끝 공백은 무시).
      */
     private ReusedFeedback findReusableFeedback(Long userId, SubmissionRequest request, JudgeResult judgeResult) {
         return submissionRepository
                 .findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(userId, request.problemId())
                 .stream()
                 .filter(prev -> prev.getVerdict() == judgeResult.verdict()
-                        && request.code().equals(prev.getCode())
+                        && sameCode(request.code(), prev.getCode())
                         && prev.getTimeScore() != null && prev.getReadabilityScore() != null
                         && prev.getOriginalityScore() != null && !prev.getFeedbackComment().isBlank())
                 .findFirst()
                 .map(prev -> new ReusedFeedback(prev.getTimeScore(), prev.getReadabilityScore(),
                         prev.getOriginalityScore(), prev.getFeedbackComment()))
                 .orElse(null);
+    }
+
+    /** 빈 줄과 줄 끝 공백은 무시하고 비교한다. 들여쓰기·대소문자 등 나머지는 그대로 비교한다. */
+    private static boolean sameCode(String a, String b) {
+        return a != null && b != null && normalizeForReuse(a).equals(normalizeForReuse(b));
+    }
+
+    private static String normalizeForReuse(String code) {
+        return Arrays.stream(code.split("\\R"))
+                .map(String::stripTrailing)
+                .filter(line -> !line.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
 
     private record ReusedFeedback(BigDecimal timeScore, BigDecimal readabilityScore, BigDecimal originalityScore,
@@ -201,7 +213,7 @@ public class SubmissionService {
         }
 
         Round round = problem.getRound();
-        if (!round.isActive() || LocalDateTime.now(clock).isAfter(round.getCloseAt())) {
+        if (!round.isActive() || !LocalDateTime.now(clock).isBefore(round.getCloseAt().plusSeconds(1))) {
             throw new RoundClosedException("마감된 회차의 문제입니다. roundId=" + round.getId());
         }
 

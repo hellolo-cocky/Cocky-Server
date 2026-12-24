@@ -30,7 +30,7 @@ import org.springframework.web.client.RestClientResponseException;
 
 /**
  * {@link JudgeService}의 cocky-runner 구현체. runner는 케이스 전체를 한 번에 받아 동기로
- * 채점하므로 Judge0Adapter와 달리 호출이 1회다.
+ * 채점하므로 호출이 1회다.
  *
  * <p>runner의 verdict/status를 Cocky의 {@link Verdict}/{@link RunStatus}로 바꾸는 변환은 이
  * 클래스 안에서만 한다 — MLE는 Cocky에 대응 값이 없어 RE로 접는다(DB ENUM 유지). runner 쪽

@@ -8,6 +8,7 @@ import com.cocky.cockyserver.domain.submission.dto.SubmissionResponse;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionSummaryResponse;
 import com.cocky.cockyserver.domain.submission.dto.WrongNoteResponse;
 import com.cocky.cockyserver.domain.submission.service.SubmissionService;
+import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.global.security.UserPrincipal;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
@@ -45,14 +46,14 @@ public class SubmissionController {
      * (예: 2026-12-01T00:00:00+09:00), 기간은 [from, to) 반개구간. 쿼리스트링의 '+'는 %2B로 인코딩해야 한다.
      */
     @GetMapping("/me")
-    public ResponseEntity<Page<SubmissionSummaryResponse>> getMySubmissions(
+    public ResponseEntity<PageResponse<SubmissionSummaryResponse>> getMySubmissions(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
             @RequestParam(required = false) Long problemId,
             @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(
-                submissionService.getMySubmissions(principal.userId(), from, to, problemId, pageable));
+        return ResponseEntity.ok(PageResponse.from(
+                submissionService.getMySubmissions(principal.userId(), from, to, problemId, pageable)));
     }
 
     /** 난이도별 최고 점수. 항상 EASY·NORMAL·HARD 3건. */
@@ -64,11 +65,12 @@ public class SubmissionController {
 
     /** 오답 노트(문제당 1건, 최근 오답순 고정). solved를 생략하면 전체. */
     @GetMapping("/me/wrong-notes")
-    public ResponseEntity<Page<WrongNoteResponse>> getMyWrongNotes(
+    public ResponseEntity<PageResponse<WrongNoteResponse>> getMyWrongNotes(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) Boolean solved,
             @PageableDefault(size = 20) Pageable pageable) {
-        return ResponseEntity.ok(submissionService.getMyWrongNotes(principal.userId(), solved, pageable));
+        return ResponseEntity.ok(PageResponse.from(
+                submissionService.getMyWrongNotes(principal.userId(), solved, pageable)));
     }
 
     @GetMapping("/me/{submissionId}")

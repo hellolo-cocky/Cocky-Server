@@ -4,21 +4,7 @@ import java.util.List;
 
 /**
  * 회차 생성 결과. 일부 조합이 실패해도 성공분은 보존해 반환한다.
- * 백엔드: problems()는 저장, failures()가 비어있지 않으면 관리자 알림.
+ * 성공 항목은 저장 대상이고, 실패 항목은 ai_generation_log에 남아 관리자 로그 조회 API로 확인한다.
  */
 public record GenerationOutcome(List<GenerationItem> items) {
-
-    /** 성공한 문제들(저장 대상). */
-    public List<GeneratedProblem> problems() {
-        return items.stream().filter(GenerationItem::success).map(GenerationItem::problem).toList();
-    }
-
-    /** 실패한 조합들(관리자 알림 대상). */
-    public List<GenerationItem> failures() {
-        return items.stream().filter(i -> !i.success()).toList();
-    }
-
-    public boolean complete() {
-        return items.stream().allMatch(GenerationItem::success);
-    }
 }
