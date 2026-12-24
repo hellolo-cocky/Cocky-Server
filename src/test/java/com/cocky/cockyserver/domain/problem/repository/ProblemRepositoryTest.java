@@ -7,6 +7,8 @@ import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
 import com.cocky.cockyserver.domain.round.entity.Round;
 import com.cocky.cockyserver.domain.topic.entity.Topic;
+import com.cocky.cockyserver.global.config.ClockConfig;
+import com.cocky.cockyserver.global.config.JpaAuditingConfig;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -14,10 +16,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 
 @DataJpaTest
+@Import({JpaAuditingConfig.class, ClockConfig.class})
 class ProblemRepositoryTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 7, 15, 12, 0);

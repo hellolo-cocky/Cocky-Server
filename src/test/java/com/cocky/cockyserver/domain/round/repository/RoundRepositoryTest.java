@@ -7,15 +7,19 @@ import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
 import com.cocky.cockyserver.domain.round.entity.Round;
 import com.cocky.cockyserver.domain.topic.entity.Topic;
+import com.cocky.cockyserver.global.config.ClockConfig;
+import com.cocky.cockyserver.global.config.JpaAuditingConfig;
 import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
 
 /** 전체 실패로 남은 "문제 0개 비활성 회차"가 마지막 회차 조회에서 제외되는지 실제 JPQL로 검증한다. */
 @DataJpaTest
+@Import({JpaAuditingConfig.class, ClockConfig.class})
 class RoundRepositoryTest {
 
     private static final LocalDate DAY1 = LocalDate.of(2026, 7, 7);

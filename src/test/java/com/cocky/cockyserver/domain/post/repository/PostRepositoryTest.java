@@ -6,6 +6,7 @@ import com.cocky.cockyserver.domain.post.entity.Post;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
 import com.cocky.cockyserver.domain.user.entity.Role;
 import com.cocky.cockyserver.domain.user.entity.User;
+import com.cocky.cockyserver.global.config.ClockConfig;
 import com.cocky.cockyserver.global.config.JpaAuditingConfig;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,7 +21,7 @@ import org.springframework.data.domain.PageRequest;
  * 채우므로 JpaAuditingConfig를 가져온다(없으면 다른 테스트의 실행 순서에 따라 NOT NULL로 실패한다).
  */
 @DataJpaTest
-@Import(JpaAuditingConfig.class)
+@Import({JpaAuditingConfig.class, ClockConfig.class})
 class PostRepositoryTest {
 
     @Autowired
