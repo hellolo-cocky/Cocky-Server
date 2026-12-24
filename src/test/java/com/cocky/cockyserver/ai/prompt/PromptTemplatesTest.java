@@ -97,6 +97,14 @@ class PromptTemplatesTest {
     }
 
     @Test
+    void 시간복잡도는_실행_시간만_보고_독창성_추천은_더_기본적인_방법을_배제한다() {
+        String p = PromptTemplates.INSTANT_SYSTEM;
+
+        assertThat(p).contains("실행 시간만 본다. 메모리 사용량으로는 감점하지 않는다.",
+                "제출한 풀이보다 더 기본적인 방법은 추천하지 말고, 10점을 받을 만한 새로운 관찰의 방향을 추천한다.");
+    }
+
+    @Test
     void 즉시_피드백_프롬프트는_정답_코드_금지_규칙을_유지한다() {
         String p = PromptTemplates.INSTANT_SYSTEM;
 
