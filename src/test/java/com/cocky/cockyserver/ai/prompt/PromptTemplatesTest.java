@@ -78,7 +78,7 @@ class PromptTemplatesTest {
         String p = PromptTemplates.INSTANT_SYSTEM;
 
         assertThat(p).contains("10점", "감점 이유를 반드시", "6~8점", "5점 이하",
-                "짧다는 이유로 감점하지 않는다", "하드코딩");
+                "코드 가독성(감점표)", "중복 import", "-2", "빈 줄 개수는 감점하지 않는다", "score와 일치", "하드코딩");
     }
 
     @Test
