@@ -20,8 +20,8 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * Stateless JWT 인증 틀. 로그인(DataGSM 연동)은 다음 단계에서 별도 구현하며, 여기서는
- * 필터 체인/CORS/permitAll 경계만 정의한다.
+ * Stateless JWT 인증 설정. 필터 체인/CORS/permitAll 경계를 정의한다. 로그인(DataGSM 연동)은
+ * {@code AuthService}가 맡는다.
  */
 @Configuration
 @EnableWebSecurity
@@ -39,13 +39,16 @@ public class SecurityConfig {
 
     private final JwtProvider jwtProvider;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
+    private final JwtAccessDeniedHandler jwtAccessDeniedHandler;
     private final List<String> corsAllowedOrigins;
 
     public SecurityConfig(JwtProvider jwtProvider,
                            JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
+                           JwtAccessDeniedHandler jwtAccessDeniedHandler,
                            @Value("${cors.allowed-origins:http://localhost:3000}") String corsAllowedOrigins) {
         this.jwtProvider = jwtProvider;
         this.jwtAuthenticationEntryPoint = jwtAuthenticationEntryPoint;
+        this.jwtAccessDeniedHandler = jwtAccessDeniedHandler;
         this.corsAllowedOrigins = Arrays.stream(corsAllowedOrigins.split(","))
                 .map(String::trim)
                 .filter(origin -> !origin.isEmpty())
@@ -60,7 +63,9 @@ public class SecurityConfig {
                 .httpBasic(httpBasic -> httpBasic.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(exception -> exception.authenticationEntryPoint(jwtAuthenticationEntryPoint))
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(jwtAuthenticationEntryPoint)
+                        .accessDeniedHandler(jwtAccessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PERMIT_ALL_PATHS).permitAll()
@@ -77,7 +82,9 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(corsAllowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
-        configuration.setExposedHeaders(List.of("Authorization"));
+        configuration.setExposedHeaders(List.of("Authorization", "Retry-After"));
+        // 사전 요청(OPTIONS) 결과를 1시간 캐시한다 — 없으면 거의 모든 요청마다 OPTIONS가 한 번 더 간다.
+        configuration.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

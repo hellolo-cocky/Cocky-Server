@@ -10,8 +10,8 @@ import javax.crypto.SecretKey;
 import org.springframework.stereotype.Component;
 
 /**
- * Access/Refresh 토큰 발급·검증을 전담한다. DataGSM 연동 로그인 로직은 다음 단계에서
- * 이 클래스를 사용해 구현하며, 여기서는 발급/검증 틀만 제공한다.
+ * Access/Refresh 토큰 발급·검증을 전담한다. DataGSM 연동 로그인({@code AuthService})이
+ * 이 클래스로 토큰을 발급한다.
  *
  * <p>refresh 토큰이 access 토큰 대신 API 호출에 재사용되는 것을 막기 위해 "typ" 클레임으로
  * 토큰 종류를 구분한다({@link #isAccessToken(Claims)}).
@@ -67,16 +67,8 @@ public class JwtProvider {
                 .getPayload();
     }
 
-    public Long getUserId(String token) {
-        return getUserId(parseClaims(token));
-    }
-
     public Long getUserId(Claims claims) {
         return Long.valueOf(claims.getSubject());
-    }
-
-    public Role getRole(String token) {
-        return getRole(parseClaims(token));
     }
 
     public Role getRole(Claims claims) {

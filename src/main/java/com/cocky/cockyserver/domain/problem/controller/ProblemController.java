@@ -1,7 +1,8 @@
 package com.cocky.cockyserver.domain.problem.controller;
 
 import com.cocky.cockyserver.domain.problem.dto.ProblemDetailResponse;
-import com.cocky.cockyserver.domain.problem.dto.ProblemPageResponse;
+import com.cocky.cockyserver.domain.problem.dto.ProblemListItemResponse;
+import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.problem.dto.ProblemSort;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
@@ -20,7 +21,7 @@ public class ProblemController {
     private final ProblemService problemService;
 
     @GetMapping("/api/v1/problems")
-    public ResponseEntity<ProblemPageResponse> getProblems(
+    public ResponseEntity<PageResponse<ProblemListItemResponse>> getProblems(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestParam(required = false) Language language,

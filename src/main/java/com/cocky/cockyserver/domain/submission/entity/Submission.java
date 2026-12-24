@@ -78,7 +78,23 @@ public class Submission {
     @Column(name = "submitted_at", nullable = false, updatable = false)
     private LocalDateTime submittedAt;
 
+    /** 컴파일 에러일 때만 채운다(최대 4,000자). 예전 제출은 null. */
+    @Column(name = "compile_output", length = 4000)
+    private String compileOutput;
+
+    @Column(name = "passed_count")
+    private Integer passedCount;
+
+    @Column(name = "total_count")
+    private Integer totalCount;
+
     public Submission(User user, Problem problem, Language language, String code, boolean anonymous) {
+        this(user, problem, language, code, anonymous, LocalDateTime.now());
+    }
+
+    /** submittedAt은 제출을 받은 시각이다(채점·AI 호출이 자정을 넘겨도 그날 제출로 기록하기 위해 호출 측이 넘긴다). */
+    public Submission(User user, Problem problem, Language language, String code, boolean anonymous,
+                      LocalDateTime submittedAt) {
         this.user = user;
         this.problem = problem;
         this.language = language;
@@ -87,8 +103,19 @@ public class Submission {
         this.score = BigDecimal.ZERO.setScale(2);
         this.latest = true;
         this.anonymous = anonymous;
-        this.submittedAt = LocalDateTime.now();
+        this.submittedAt = submittedAt;
     }
+
+    /** 채점 상세 저장. compileOutput은 CE일 때만 의미가 있고 4,000자로 자른다. */
+    public void recordJudgeDetail(String compileOutput, int passedCount, int totalCount) {
+        this.compileOutput = compileOutput == null || compileOutput.isEmpty() ? null
+                : compileOutput.length() > MAX_COMPILE_OUTPUT_LENGTH
+                        ? compileOutput.substring(0, MAX_COMPILE_OUTPUT_LENGTH) : compileOutput;
+        this.passedCount = passedCount;
+        this.totalCount = totalCount;
+    }
+
+    private static final int MAX_COMPILE_OUTPUT_LENGTH = 4000;
 
     public void updateResult(Verdict verdict, BigDecimal score) {
         this.verdict = verdict;

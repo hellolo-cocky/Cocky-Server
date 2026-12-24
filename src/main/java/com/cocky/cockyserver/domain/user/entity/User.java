@@ -90,12 +90,12 @@ public class User {
         this.department = department;
     }
 
-    public void updateRefreshToken(String refreshToken) {
-        this.refreshToken = refreshToken;
+    public void updateRole(Role role) {
+        this.role = role;
     }
 
-    public void clearRefreshToken() {
-        this.refreshToken = null;
+    public void updateRefreshToken(String refreshToken) {
+        this.refreshToken = refreshToken;
     }
 
     /** anonymousNickname이 이미 있으면 재생성하지 않고 그대로 둔다 — 호출부는 null일 때만 넘긴다. */

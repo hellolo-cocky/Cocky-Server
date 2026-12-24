@@ -6,6 +6,7 @@ import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
 import com.cocky.cockyserver.domain.ranking.dto.RankingEntryResponse;
+import com.cocky.cockyserver.domain.ranking.dto.RankingView;
 import com.cocky.cockyserver.domain.ranking.entity.RankingSnapshot;
 import com.cocky.cockyserver.domain.ranking.entity.ScopeType;
 import com.cocky.cockyserver.domain.round.entity.Round;
@@ -37,11 +38,24 @@ import org.springframework.context.annotation.Import;
  * 실제 쿼리(JPQL 집계·프로젝션)를 H2로 돌리기 위해 서비스는 mock 없이 리포지토리와 함께 올린다.
  */
 @DataJpaTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
-@Import({JpaAuditingConfig.class, RankingQueryService.class})
+@Import({JpaAuditingConfig.class, RankingQueryServiceTest.SundayClockConfig.class, RankingQueryService.class})
 class RankingQueryServiceTest {
 
     private static final LocalDate DAY1 = LocalDate.of(2026, 7, 6);   // 월
     private static final LocalDate DAY2 = LocalDate.of(2026, 7, 7);
+
+    /**
+     * 일요일 정오(KST)로 고정 — 열린 회차도, 진행 중인 주간도 없어 TWO_DAY/WEEKLY가 스냅샷 경로를 탄다.
+     * (진행 중인 기간의 실시간 집계는 RankingLiveQueryServiceTest가 검증한다.)
+     */
+    @org.springframework.boot.test.context.TestConfiguration
+    static class SundayClockConfig {
+        @org.springframework.context.annotation.Bean
+        java.time.Clock clock() {
+            return java.time.Clock.fixed(java.time.Instant.parse("2026-12-20T03:00:00Z"),
+                    java.time.ZoneId.of("Asia/Seoul"));
+        }
+    }
 
     @Autowired
     private RankingQueryService rankingQueryService;
@@ -231,7 +245,59 @@ class RankingQueryServiceTest {
 
         rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL);
 
-        // 최신 라운드 id, 현재 스냅샷(join fetch user), 직전 라운드 id, 직전 순위 Map, solvedCount group by = 5
-        assertThat(statistics.getPrepareStatementCount()).isEqualTo(5);
+        // 진행 중 회차 조회(없음 → 스냅샷 경로), 최신 라운드 id, 현재 스냅샷(join fetch user), 직전 라운드 id,
+        // 직전 순위 Map, solvedCount group by = 6
+        assertThat(statistics.getPrepareStatementCount()).isEqualTo(6);
+    }
+
+    @Test
+    void 회차를_날짜_순서와_다르게_만들어도_회차_날짜가_가장_늦은_회차가_최신이다() {
+        // id는 DAY2 회차가 더 작지만 날짜는 DAY2가 더 늦다 — 날짜 기준 최신은 DAY2 회차여야 한다.
+        Round later = persistRound(DAY2);
+        Round earlier = persistRound(DAY1);
+        twoDaySnapshot(later, a, 1);
+        twoDaySnapshot(earlier, a, 3);
+        flushAndClear();
+
+        RankingView view = rankingQueryService.getRankingView(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+
+        assertThat(view.roundId()).isEqualTo(later.getId());
+        assertThat(view.roundDate()).isEqualTo(DAY2);
+        // 직전 회차(DAY1)는 순위 3 → 현재 순위 1이라 rankChange는 +2(상승)다. id 기준이었다면 부호가 거꾸로다.
+        assertThat(view.entries().get(0).rankChange()).isEqualTo(2);
+    }
+
+    @Test
+    void 스냅샷_랭킹_응답은_live가_false이고_회차_정보와_계산_시각을_담는다() {
+        Round round = persistRound(DAY1);
+        twoDaySnapshot(round, a, 1);
+        flushAndClear();
+
+        RankingView view = rankingQueryService.getRankingView(PeriodType.TWO_DAY, ScopeType.SCHOOL);
+
+        assertThat(view.live()).isFalse();
+        assertThat(view.roundId()).isEqualTo(round.getId());
+        assertThat(view.roundDate()).isEqualTo(DAY1);
+        assertThat(view.calculatedAt()).isEqualTo(LocalDateTime.of(2026, 7, 8, 0, 0));
+    }
+
+    @Test
+    void 주간_스냅샷_응답은_기간_시작과_끝을_담는다() {
+        weeklySnapshot(DAY1, a, 1);
+        flushAndClear();
+
+        RankingView view = rankingQueryService.getRankingView(PeriodType.WEEKLY, ScopeType.SCHOOL);
+
+        assertThat(view.live()).isFalse();
+        assertThat(view.periodStart()).isEqualTo(DAY1);
+        assertThat(view.periodEnd()).isEqualTo(DAY1.plusDays(5));
+        assertThat(view.roundId()).isNull();
+    }
+
+    @Test
+    void 스냅샷이_없으면_모든_기간에서_빈_목록을_돌려준다() {
+        assertThat(rankingQueryService.getRanking(PeriodType.TWO_DAY, ScopeType.SCHOOL)).isEmpty();
+        assertThat(rankingQueryService.getRanking(PeriodType.WEEKLY, ScopeType.SCHOOL)).isEmpty();
+        assertThat(rankingQueryService.getRanking(PeriodType.MONTHLY, ScopeType.SCHOOL)).isEmpty();
     }
 }

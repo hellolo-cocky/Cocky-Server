@@ -55,7 +55,22 @@ class FeedbackControllerTest {
 
     private PeriodStats stats(Map<Language, Integer> languageCounts, Map<Difficulty, Integer> difficultyCounts,
                                Map<String, Integer> wrongTypeCounts, String nextTopic) {
-        return new PeriodStats(languageCounts, difficultyCounts, wrongTypeCounts, nextTopic);
+        return new PeriodStats(languageCounts, difficultyCounts, wrongTypeCounts, 0, 0, nextTopic);
+    }
+
+    @Test
+    void AI_총평이_없으면_통계는_그대로_aiSummary와_studyRecommend는_null이다() throws Exception {
+        PeriodStats stats = stats(Map.of(Language.JAVA, 1), Map.of(Difficulty.EASY, 1), Map.of(), null);
+        when(feedbackService.getPeriodicFeedbackWithStats(eq(USER_ID), eq(FeedbackPeriod.WEEKLY)))
+                .thenReturn(new PeriodFeedbackResult(FeedbackPeriod.WEEKLY, stats, null));
+
+        mockMvc.perform(get("/api/v1/feedback/periodic").param("period", "WEEKLY"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.period").value("WEEKLY"))
+                .andExpect(jsonPath("$.languageStats.JAVA").value(1))
+                .andExpect(jsonPath("$.difficultyStats.EASY").value(1))
+                .andExpect(jsonPath("$.aiSummary").value(org.hamcrest.Matchers.nullValue()))
+                .andExpect(jsonPath("$.studyRecommend").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test

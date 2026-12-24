@@ -29,7 +29,8 @@ public record ProblemDetailResponse(
                 timeLimitMs, memoryLimitMb);
     }
 
-    private static BigDecimal acceptanceRate(long accepted, long attempted) {
+    /** 상세·회차 문제·정답률 정렬이 같은 값을 쓰도록 공개한다. */
+    public static BigDecimal acceptanceRate(long accepted, long attempted) {
         if (attempted == 0) {
             return null;
         }

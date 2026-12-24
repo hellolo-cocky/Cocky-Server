@@ -5,11 +5,15 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import com.cocky.cockyserver.ai.dto.FeedbackCategory;
+import com.cocky.cockyserver.ai.dto.FeedbackItem;
+import com.cocky.cockyserver.ai.dto.InstantFeedback;
 import com.cocky.cockyserver.ai.port.InstantFeedbackProvider;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
@@ -83,7 +87,8 @@ class SubmissionServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         submissionService = new SubmissionService(problemRepository, testCaseRepository, submissionRepository,
-                userRepository, judgeService, instantFeedbackProvider, clock, transactionManager);
+                userRepository, judgeService, instantFeedbackProvider, clock, transactionManager,
+                mock(com.cocky.cockyserver.domain.run.service.RunRateLimiter.class));
     }
 
     private Round activeRound() {
@@ -156,6 +161,25 @@ class SubmissionServiceTest {
     }
 
     @Test
+    void closeAt과_같은_초에는_아직_마감이_아니고_다음_초부터_마감이다() {
+        // closeAt이 23:59:59 같은 "초" 단위 값이므로, 그 초가 끝나기 전(now == closeAt)에는 제출을 받는다.
+        // 회차 검사를 통과했다면 다음 단계(테스트케이스 없음)에서 막힌다.
+        Round open = new Round(new Topic("배열", 1), LocalDate.of(2026, 7, 8),
+                LocalDateTime.of(2026, 7, 8, 0, 0), NOW);
+        open.activate();
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem(open, Language.PYTHON, Difficulty.NORMAL)));
+        assertThrows(com.cocky.cockyserver.domain.submission.exception.TestCaseNotConfiguredException.class,
+                () -> submissionService.submit(USER_ID, request(Language.PYTHON)));
+
+        Round closed = new Round(new Topic("배열", 1), LocalDate.of(2026, 7, 8),
+                LocalDateTime.of(2026, 7, 8, 0, 0), NOW.minusSeconds(1));
+        closed.activate();
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem(closed, Language.PYTHON, Difficulty.NORMAL)));
+        assertThrows(RoundClosedException.class,
+                () -> submissionService.submit(USER_ID, request(Language.PYTHON)));
+    }
+
+    @Test
     void acVerdictAwardsDifficultyBaseScoreAndRotatesLatest() {
         Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
         User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
@@ -174,6 +198,98 @@ class SubmissionServiceTest {
         assertEquals(1, response.passedCount());
         assertEquals(1, response.totalCount());
         verify(submissionRepository).markPreviousNotLatest(USER_ID, problem.getId());
+    }
+
+    private void stubAcSubmit(Problem problem, User user) {
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem));
+        when(problemRepository.getReferenceById(any())).thenReturn(problem);
+        when(testCaseRepository.findByProblemIdOrderByIdAsc(any()))
+                .thenReturn(List.of(new TestCase(problem, "1", "1", true)));
+        when(judgeService.judge(any())).thenReturn(new JudgeResult(Verdict.AC, 1, 1, 50, 1024));
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(user);
+        when(submissionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
+
+    private Submission previousWithFeedback(User user, Problem problem, String code) {
+        Submission prev = new Submission(user, problem, Language.PYTHON, code, false);
+        prev.updateResult(Verdict.AC, new BigDecimal("98.00"));
+        prev.applyFeedback(new BigDecimal("9.00"), new BigDecimal("8.50"), new BigDecimal("7.00"), "이전 코멘트");
+        return prev;
+    }
+
+    @Test
+    void 같은_코드를_다시_제출하면_이전_AI_점수를_재사용하고_AI를_부르지_않는다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem, "print(1)")));
+
+        SubmissionResponse response = submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        // HARD 기본 70 + 9 + 8.5 + 7
+        assertEquals(new BigDecimal("94.50"), response.score());
+        verifyNoInteractions(instantFeedbackProvider);
+    }
+
+    @Test
+    void 대소문자만_다른_코드는_같은_코드로_보지_않고_AI를_새로_부른다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem, "PRINT(1)")));
+
+        submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        verify(instantFeedbackProvider).evaluate(any());
+    }
+
+    @Test
+    void 빈_줄과_줄_끝_공백만_다른_코드는_이전_AI_점수를_재사용한다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem,
+                "import sys\n\ndef f():\n    return 1   \n\n\nprint(f())\n")));
+
+        submissionService.submit(USER_ID, new SubmissionRequest(PROBLEM_ID, Language.PYTHON,
+                "import sys\ndef f():\n    return 1\nprint(f())", false));
+
+        verifyNoInteractions(instantFeedbackProvider);
+    }
+
+    @Test
+    void 들여쓰기가_다른_코드는_재사용하지_않고_AI를_새로_부른다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem,
+                "def f():\n    return 1\nprint(f())")));
+
+        submissionService.submit(USER_ID, new SubmissionRequest(PROBLEM_ID, Language.PYTHON,
+                "def f():\n  return 1\nprint(f())", false));
+
+        verify(instantFeedbackProvider).evaluate(any());
+    }
+
+    @Test
+    void 컴파일_에러면_에러_메시지와_통과_개수를_저장한다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(judgeService.judge(any()))
+                .thenReturn(new JudgeResult(Verdict.CE, 0, 3, null, null, "Main.java:1: error: ';' expected"));
+        ArgumentCaptor<Submission> captor = ArgumentCaptor.forClass(Submission.class);
+        when(submissionRepository.save(captor.capture())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        assertEquals("Main.java:1: error: ';' expected", captor.getValue().getCompileOutput());
+        assertEquals(0, captor.getValue().getPassedCount());
+        assertEquals(3, captor.getValue().getTotalCount());
     }
 
     @Test
@@ -196,6 +312,55 @@ class SubmissionServiceTest {
         assertEquals(2, response.totalCount());
     }
 
+    private InstantFeedback feedbackWithReasons() {
+        return new InstantFeedback(List.of(
+                new FeedbackItem(FeedbackCategory.TIME, new BigDecimal("7.00"), "이중 반복문이 불필요"),
+                new FeedbackItem(FeedbackCategory.READABILITY, new BigDecimal("10.00"), "이름이 명확"),
+                new FeedbackItem(FeedbackCategory.ORIGINALITY, new BigDecimal("10.00"), "문제에 맞는 접근")),
+                "꼼꼼한 분석가");
+    }
+
+    private Submission submitWith(Verdict verdict, InstantFeedback feedback) {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.of(problem));
+        when(problemRepository.getReferenceById(any())).thenReturn(problem);
+        when(testCaseRepository.findByProblemIdOrderByIdAsc(any()))
+                .thenReturn(List.of(new TestCase(problem, "1", "1", true)));
+        when(judgeService.judge(any())).thenReturn(new JudgeResult(verdict, 1, 1, 50, 1024));
+        when(instantFeedbackProvider.evaluate(any())).thenReturn(feedback);
+        when(userRepository.getReferenceById(USER_ID)).thenReturn(user);
+        when(submissionRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        submissionService.submit(USER_ID, request(Language.PYTHON));
+
+        ArgumentCaptor<Submission> captor = ArgumentCaptor.forClass(Submission.class);
+        verify(submissionRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void AC면_요약과_항목별_이유를_합쳐_feedbackComment에_저장한다() {
+        Submission saved = submitWith(Verdict.AC, feedbackWithReasons());
+
+        assertEquals("""
+                꼼꼼한 분석가
+
+                시간복잡도 효율: 이중 반복문이 불필요
+                코드 가독성: 이름이 명확
+                풀이 독창성: 문제에 맞는 접근""", saved.getFeedbackComment());
+        assertEquals(new BigDecimal("7.00"), saved.getTimeScore());
+    }
+
+    @Test
+    void 오답이어도_점수는_0이고_항목별_이유는_저장한다() {
+        Submission saved = submitWith(Verdict.WA, feedbackWithReasons());
+
+        assertEquals(new BigDecimal("0.00"), saved.getTimeScore());
+        assertTrue(saved.getFeedbackComment().contains("시간복잡도 효율: 이중 반복문이 불필요"));
+        assertTrue(saved.getFeedbackComment().startsWith("꼼꼼한 분석가\n\n"));
+    }
+
     @Test
     void noTestCasesThrowsTestCaseNotConfigured() {
         Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
@@ -207,8 +372,8 @@ class SubmissionServiceTest {
     }
 
     @Test
-    void code가_64KB를_넘으면_InputTooLarge이고_DB와_엔진을_건드리지_않는다() {
-        SubmissionRequest tooLarge = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(64 * 1024 + 1), false);
+    void code가_60KB를_넘으면_InputTooLarge이고_DB와_엔진을_건드리지_않는다() {
+        SubmissionRequest tooLarge = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(60 * 1024 + 1), false);
 
         assertThrows(InputTooLargeException.class, () -> submissionService.submit(USER_ID, tooLarge));
 
@@ -224,10 +389,10 @@ class SubmissionServiceTest {
     }
 
     @Test
-    void code가_정확히_64KB면_크기_검사를_통과한다() {
+    void code가_정확히_60KB면_크기_검사를_통과한다() {
         // 크기 검사를 통과하면 다음 단계(문제 조회)로 넘어가므로 ProblemNotFound가 나야 한다.
         when(problemRepository.findOpenById(PROBLEM_ID, NOW)).thenReturn(Optional.empty());
-        SubmissionRequest exact = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(64 * 1024), false);
+        SubmissionRequest exact = new SubmissionRequest(PROBLEM_ID, Language.PYTHON, "a".repeat(60 * 1024), false);
 
         assertThrows(ProblemNotFoundException.class, () -> submissionService.submit(USER_ID, exact));
     }

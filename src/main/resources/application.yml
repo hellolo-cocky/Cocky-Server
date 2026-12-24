@@ -11,20 +11,25 @@ spring:
   jpa:
     hibernate:
       ddl-auto: validate
-    show-sql: true
+    # 요청이 끝날 때까지 DB 연결을 붙잡지 않도록 끈다(채점·AI 호출 중 연결 고갈 방지).
+    # 켜 둔 채로는 SubmissionService의 트랜잭션 분리가 효과가 없다.
+    open-in-view: false
+    # SQL 로그는 로컬에서만: JPA_SHOW_SQL=true
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${JPA_SHOW_SQL:false}
 
   flyway:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: false
 
-  data:
-    redis:
-      host: localhost
-      port: 6379
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
 
 jwt:
   secret-key: ${JWT_SECRET_KEY:local-dev-only-jwt-secret-key-please-change-in-production-0000000000}
@@ -45,19 +50,13 @@ auth:
   admin-emails: ${ADMIN_EMAILS:}
 
 
-# 채점 엔진 선택: judge0 | runner | stub. 기본 stub(항상 가짜 결과 — 채점 VM이 없는 환경용).
-# runner면 runner.url/token 필수(비면 기동 실패). judge0면 judge0.url이 비었을 때 stub으로 폴백한다.
-# prod 프로필에서는 stub(미설정 포함)·judge0 URL 누락 폴백 모두 기동 실패.
+# 채점 엔진 선택: runner | stub. 기본 stub(항상 가짜 결과 — 채점 서버가 없는 환경용).
+# runner면 runner.url/token 필수(비면 기동 실패). prod 프로필에서는 stub(미설정 포함)이 기동 실패.
 # time/memory 제한은 problem별 컬럼이 생기기 전까지 쓰는 엔진 공통 전역 기본값.
 judge:
   engine: ${JUDGE_ENGINE:stub}
   default-time-limit-ms: 2000
   default-memory-limit-kb: 131072
-
-# 로컬에서 Judge0를 직접 띄워 붙일 땐 JUDGE_ENGINE=judge0 JUDGE0_URL=http://localhost:2358
-judge0:
-  url: ${JUDGE0_URL:}
-  token: ${JUDGE0_TOKEN:}
 
 # cocky-runner (자체 채점 서버). read-timeout은 judge 호출(케이스 전체 채점)을 기다리는 시간.
 runner:
@@ -65,16 +64,23 @@ runner:
   token: ${RUNNER_TOKEN:}
   connect-timeout-ms: 3000
   read-timeout-ms: 60000
+  # runner의 RUNNER_MAX_CONCURRENT와 같게. 자리가 없으면 queue-wait-ms까지 줄 서서 기다리고, 넘으면 JUDGE_BUSY(503).
+  max-concurrent: ${RUNNER_MAX_CONCURRENT:2}
+  queue-wait-ms: 20000
 
 # POST /api/v1/run — 유저당 분당 호출 제한(인메모리)
 run:
   rate-limit-per-minute: 10
+  # POST /api/v1/submissions — 유저당 분당 제출 호출 제한(채점 + AI 호출이 붙어 /run보다 무겁다)
+  submit-rate-limit-per-minute: 5
 
 
 ai:
   openai:
     api-key: ${OPENAI_API_KEY:}
     base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    # false면 chatJson이 response_format을 보내지 않고 system 메시지에 JSON-only 지시를 붙인다(Claude 호환 엔드포인트용).
+    json-mode: ${OPENAI_JSON_MODE:true}
     timeout-ms: 60000
   models:
     generation: ${OPENAI_MODEL_GENERATION:gpt-5.4-mini}
@@ -89,7 +95,9 @@ ai:
     max-attempts: 3
     similarity-threshold: 0.80
   # 즉시 피드백은 제출 API에서 동기로 기다리는 경로라 문제 생성(60000ms/3회)보다 짧게 잡는다.
-  # max-attempts는 재시도 횟수가 아니라 총 시도 횟수다(1이면 단발 호출).
+  # max-attempts는 재시도 횟수가 아니라 총 시도 횟수다(1이면 단발 호출). retryable=false(키 오류·크레딧 소진)면 남은 시도를 건너뛴다.
+  # 동기 대기 상한 ≈ max-attempts × (connect + read) = 2 × (10s + 10s) = 최대 약 40초(정상 경로는 훨씬 짧다).
+  # 배포 서버에서 코드 변경 없이 조정할 수 있게 env로 열어 둔다.
   instant-feedback:
-    timeout-ms: 10000
-    max-attempts: 1
+    timeout-ms: ${AI_INSTANT_FEEDBACK_TIMEOUT_MS:10000}
+    max-attempts: ${AI_INSTANT_FEEDBACK_MAX_ATTEMPTS:2}

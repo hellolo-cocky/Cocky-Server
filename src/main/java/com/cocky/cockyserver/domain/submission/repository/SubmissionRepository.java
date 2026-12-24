@@ -7,6 +7,7 @@ import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.domain.Page;
@@ -58,6 +59,9 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
             @Param("submissionId") Long submissionId, @Param("userId") Long userId);
 
     Optional<Submission> findByIdAndUserId(Long id, Long userId);
+
+    /** 같은 코드 재제출 시 AI 피드백을 재사용하려고 이전 제출(피드백이 있는 것만)을 최신순으로 조회한다. */
+    List<Submission> findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(Long userId, Long problemId);
 
     interface SubmissionHistoryRow {
         Long getSubmissionId();
@@ -152,10 +156,12 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      * 유저별 "해당 라운드 문제당 마지막 제출"(is_latest=true)의 score 합산. 랭킹 배치가
      * 직전 마감 라운드(9문제) 점수만 집계할 때 사용한다 — 과거 재제출은 is_latest=false로
      * 이미 걸러져 있으므로 별도 MAX(id) 서브쿼리가 필요 없다. 동점자 처리를 위해 점수
-     * 내림차순 정렬 시 유저 id 오름차순으로 tie-break한다.
+     * 내림차순 정렬 시 유저 id 오름차순으로 tie-break한다. 채점 미완료(PENDING) 제출은 점수 집계에서 제외한다
+     * (스냅샷 배치와 진행 중 기간 실시간 랭킹이 같은 쿼리를 쓴다).
      */
     @Query("select s.user.id as userId, sum(s.score) as totalScore "
             + "from Submission s where s.latest = true and s.problem.round.id = :roundId "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
             + "group by s.user.id "
             + "order by sum(s.score) desc, s.user.id asc")
     List<UserScoreAggregate> aggregateLatestScoreByUserForRound(@Param("roundId") Long roundId);
@@ -167,6 +173,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     @Query("select s.user.id as userId, sum(s.score) as totalScore "
             + "from Submission s where s.latest = true "
             + "and s.problem.round.roundDate between :start and :end "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
             + "group by s.user.id "
             + "order by sum(s.score) desc, s.user.id asc")
     List<UserScoreAggregate> aggregateLatestScoreByUserForPeriod(
@@ -189,6 +196,23 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
         Long getSubmissionCount();
         Long getAcceptedUserCount();
         Long getAttemptedUserCount();
+    }
+
+    /**
+     * {@link #aggregateStatsByProblemId}와 같은 기준(PENDING 제외, 유저 기준 정답률)을 여러 문제에 대해
+     * 한 번에 집계한다(N+1 방지). 제출이 0건인 문제는 행이 없다 — 호출 측이 0으로 취급한다.
+     */
+    @Query("select s.problem.id as problemId, count(s) as submissionCount, "
+            + "count(distinct case when s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
+            + "then s.user.id end) as acceptedUserCount, "
+            + "count(distinct s.user.id) as attemptedUserCount "
+            + "from Submission s where s.problem.id in :problemIds "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
+            + "group by s.problem.id")
+    List<ProblemSubmissionStatsRow> aggregateStatsByProblemIds(@Param("problemIds") Collection<Long> problemIds);
+
+    interface ProblemSubmissionStatsRow extends ProblemSubmissionStats {
+        Long getProblemId();
     }
 
     /**
@@ -223,20 +247,23 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     }
 
     /**
-     * 기간 피드백({@code PeriodStats}) 집계 쿼리 3종. 전부 제출 전체(AC 여부 무관) 기준이며
-     * verdict별 오답 집계만 AC를 제외한다 — 세 쿼리를 하나로 합치지 않고 목적별로 분리했다
-     * (데모 규모라 가독성이 우선, Object[] 대신 인터페이스 projection으로 매핑).
+     * 기간 피드백({@code PeriodStats}) 집계 쿼리. 언어별·난이도별은 "푼 문제 수"(AC를 받은 서로 다른 문제,
+     * count distinct problem)이고, 오답 유형만 제출 기준이다(AC·PENDING 제외). 제출 수·푼 문제 수 합계는
+     * {@link #countSubmissionsByUserAndPeriod}·{@link #countSolvedProblemsByUserAndPeriod}가 따로 구한다 —
+     * 세 쿼리를 하나로 합치지 않고 목적별로 분리했다(데모 규모라 가독성이 우선, 인터페이스 projection으로 매핑).
      */
-    @Query("select s.language as language, count(s) as count "
+    @Query("select s.language as language, count(distinct s.problem.id) as count "
             + "from Submission s "
             + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
             + "group by s.language")
     List<LanguageCount> aggregateLanguageCountsByUserAndPeriod(
             @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
-    @Query("select s.problem.difficulty as difficulty, count(s) as count "
+    @Query("select s.problem.difficulty as difficulty, count(distinct s.problem.id) as count "
             + "from Submission s "
             + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC "
             + "group by s.problem.difficulty")
     List<DifficultyCount> aggregateDifficultyCountsByUserAndPeriod(
             @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
@@ -254,6 +281,33 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
             + "group by s.verdict")
     List<VerdictCount> aggregateWrongVerdictCountsByUserAndPeriod(
             @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    /** 기간 내 제출 수(정답·오답 모두, PENDING 제외). 같은 문제를 여러 번 제출하면 그만큼 센다. */
+    @Query("select count(s) from Submission s "
+            + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING")
+    long countSubmissionsByUserAndPeriod(
+            @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    /** 기간 내 푼 문제 수(AC를 받은 서로 다른 문제). 언어가 달라도 같은 문제는 1개. */
+    @Query("select count(distinct s.problem.id) from Submission s "
+            + "where s.user.id = :userId and s.submittedAt >= :start and s.submittedAt < :end "
+            + "and s.verdict = com.cocky.cockyserver.domain.submission.entity.Verdict.AC")
+    long countSolvedProblemsByUserAndPeriod(
+            @Param("userId") Long userId, @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+
+    /** 날짜별 제출 수(PENDING 제외) — 연속 풀이·요일별 제출 수 계산용. from 이후만 센다. */
+    @Query("select cast(s.submittedAt as LocalDate) as day, count(s) as count from Submission s "
+            + "where s.user.id = :userId and s.submittedAt >= :from "
+            + "and s.verdict <> com.cocky.cockyserver.domain.submission.entity.Verdict.PENDING "
+            + "group by cast(s.submittedAt as LocalDate)")
+    List<DailyCount> aggregateDailySubmissionCounts(@Param("userId") Long userId, @Param("from") LocalDateTime from);
+
+    interface DailyCount {
+        java.time.LocalDate getDay();
+
+        Long getCount();
+    }
 
     interface LanguageCount {
         Language getLanguage();

@@ -84,10 +84,10 @@ class RoundSchedulerServiceTest {
     /** 최초 실행 가정(직전 라운드 없음) — nextTopicOrder=1로 계획을 세우는 공통 스텁. */
     private void stubFreshPlan() {
         when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.empty());
-        when(roundRepository.findTopRoundWithProblems()).thenReturn(Optional.empty());
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.empty());
         when(topicRepository.findByTopicOrder(1)).thenReturn(Optional.of(topic()));
-        when(aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc()).thenReturn(List.of());
-        when(problemRepository.findTop20ByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(aiGenerationLogRepository.findSubtypesByTopicId(any())).thenReturn(List.of());
+        when(problemRepository.findRecentByTopicId(any(), any())).thenReturn(List.of());
     }
 
     private GenerationItem successItem(com.cocky.cockyserver.ai.dto.Language lang,
@@ -142,6 +142,33 @@ class RoundSchedulerServiceTest {
     }
 
     @Test
+    void 예제_1번만_sample이고_나머지_예제와_숨김_테스트는_sample_false로_최대_8개_저장한다() {
+        stubFreshPlan();
+        var lang = com.cocky.cockyserver.ai.dto.Language.PYTHON;
+        var diff = com.cocky.cockyserver.ai.dto.Difficulty.EASY;
+        List<ExampleIo> examples = List.of(new ExampleIo("e1", "o1"), new ExampleIo("e2", "o2"),
+                new ExampleIo("e3", "o3"));
+        List<ExampleIo> hidden = List.of(new ExampleIo("h1", "p1"), new ExampleIo("h2", "p2"),
+                new ExampleIo("h3", "p3"), new ExampleIo("h4", "p4"), new ExampleIo("h5", "p5"),
+                new ExampleIo("h6", "p6"));
+        GeneratedProblem generated = new GeneratedProblem(lang, diff, "제목", "지문", examples, hidden,
+                "answer", "시뮬레이션");
+        when(problemGenerator.generate(any()))
+                .thenReturn(new GenerationOutcome(List.of(GenerationItem.success(generated, 1))));
+
+        schedulerService.triggerRoundGeneration();
+
+        ArgumentCaptor<com.cocky.cockyserver.domain.problem.entity.TestCase> captor =
+                ArgumentCaptor.forClass(com.cocky.cockyserver.domain.problem.entity.TestCase.class);
+        verify(testCaseRepository, times(8)).save(captor.capture());
+        List<com.cocky.cockyserver.domain.problem.entity.TestCase> saved = captor.getAllValues();
+        assertEquals(List.of("e1", "e2", "e3", "h1", "h2", "h3", "h4", "h5"),
+                saved.stream().map(com.cocky.cockyserver.domain.problem.entity.TestCase::getInput).toList());
+        assertEquals(List.of(true, false, false, false, false, false, false, false),
+                saved.stream().map(com.cocky.cockyserver.domain.problem.entity.TestCase::isSample).toList());
+    }
+
+    @Test
     void sevenSucceedTwoFail_sequenceNoCoversFullNine() {
         stubFreshPlan();
         var lang = com.cocky.cockyserver.ai.dto.Language.PYTHON;
@@ -179,12 +206,12 @@ class RoundSchedulerServiceTest {
         // 리포지토리가 빈 실패 회차를 제외하고 "문제 있는 마지막 회차(topicOrder=3)"를 돌려주는 상황.
         // 빈 회차(topicOrder=4)가 기준이었다면 5가 조회됐을 것 — 4가 조회돼야 토픽이 건너뛰어지지 않은 것.
         when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.empty());
-        when(roundRepository.findTopRoundWithProblems()).thenReturn(Optional.of(
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.of(
                 new Round(new Topic("배열", 3), TARGET_DATE.minusDays(2),
                         TARGET_DATE.minusDays(2).atStartOfDay(), TARGET_DATE.minusDays(2).atTime(23, 59, 59))));
         when(topicRepository.findByTopicOrder(4)).thenReturn(Optional.of(new Topic("구현", 4)));
-        when(aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc()).thenReturn(List.of());
-        when(problemRepository.findTop20ByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(aiGenerationLogRepository.findSubtypesByTopicId(any())).thenReturn(List.of());
+        when(problemRepository.findRecentByTopicId(any(), any())).thenReturn(List.of());
         when(problemGenerator.generate(any())).thenReturn(new GenerationOutcome(nineSuccesses()));
 
         schedulerService.triggerRoundGeneration();
@@ -234,17 +261,93 @@ class RoundSchedulerServiceTest {
         verify(roundRepository, never()).save(any());
     }
 
+    private List<com.cocky.cockyserver.domain.problem.entity.Problem> problemsOf(Round round, int count) {
+        List<com.cocky.cockyserver.domain.problem.entity.Problem> problems = new ArrayList<>();
+        for (com.cocky.cockyserver.domain.problem.entity.Language lang
+                : com.cocky.cockyserver.domain.problem.entity.Language.values()) {
+            for (com.cocky.cockyserver.domain.problem.entity.Difficulty diff
+                    : com.cocky.cockyserver.domain.problem.entity.Difficulty.values()) {
+                if (problems.size() < count) {
+                    problems.add(new com.cocky.cockyserver.domain.problem.entity.Problem(
+                            round, "t", "c", lang, diff, true));
+                }
+            }
+        }
+        return problems;
+    }
+
     @Test
-    void inactiveRoundWithProblems_skipsWithoutCallingGenerator() {
+    void roundWithAllNineProblems_skipsWithoutCallingGenerator() {
         Round existing = existingRound(false);
         when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.of(existing));
         when(problemRepository.existsByRoundId(5L)).thenReturn(true);
+        when(problemRepository.findByRoundIdOrderByIdAsc(5L)).thenReturn(problemsOf(existing, 9));
 
         RoundGenerationResult result = schedulerService.triggerRoundGeneration();
 
         assertTrue(result.skipped());
         verify(problemGenerator, never()).generate(any());
         assertFalse(existing.isActive());
+    }
+
+    @Test
+    void roundWithSevenProblems_generatesOnlyTheTwoMissingCombinations() {
+        Round existing = existingRound(true);
+        when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.of(existing));
+        when(problemRepository.existsByRoundId(5L)).thenReturn(true);
+        when(problemRepository.findByRoundIdOrderByIdAsc(5L)).thenReturn(problemsOf(existing, 7));
+        when(roundRepository.findById(5L)).thenReturn(Optional.of(existing));
+        when(aiGenerationLogRepository.findSubtypesByTopicId(any())).thenReturn(List.of());
+        when(problemRepository.findRecentByTopicId(any(), any())).thenReturn(List.of());
+        when(problemGenerator.generate(any())).thenAnswer(inv -> {
+            com.cocky.cockyserver.ai.dto.GenerationRequest req = inv.getArgument(0);
+            return new GenerationOutcome(List.of(successItem(req.languages().get(0), req.difficulties().get(0))));
+        });
+
+        RoundGenerationResult result = schedulerService.triggerRoundGeneration();
+
+        assertFalse(result.skipped());
+        assertEquals(2, result.successCount());
+        verify(problemGenerator, times(2)).generate(any());
+        ArgumentCaptor<AiGenerationLog> logCaptor = ArgumentCaptor.forClass(AiGenerationLog.class);
+        verify(aiGenerationLogRepository, times(2)).save(logCaptor.capture());
+        // 7개(PYTHON 3 + C 3 + JAVA 1) 다음 JAVA/NORMAL, JAVA/HARD → sequence 8, 9
+        assertEquals(8, logCaptor.getAllValues().get(0).getSequenceNo());
+        assertEquals(9, logCaptor.getAllValues().get(1).getSequenceNo());
+    }
+
+    @Test
+    void explicitSundayDate_isNotSkipped() {
+        LocalDate sunday = LocalDate.of(2026, 7, 12);
+        when(roundRepository.findByRoundDate(sunday)).thenReturn(Optional.empty());
+        when(roundRepository.findTopRoundWithProblemsBefore(any())).thenReturn(Optional.empty());
+        when(topicRepository.findByTopicOrder(1)).thenReturn(Optional.of(topic()));
+        when(aiGenerationLogRepository.findSubtypesByTopicId(any())).thenReturn(List.of());
+        when(problemRepository.findRecentByTopicId(any(), any())).thenReturn(List.of());
+        when(problemGenerator.generate(any())).thenReturn(new GenerationOutcome(nineSuccesses()));
+
+        RoundGenerationResult result = schedulerService.triggerRoundGeneration(sunday);
+
+        assertFalse(result.skipped());
+        assertEquals(sunday, result.roundDate());
+    }
+
+    @Test
+    void blankTitle_failsOnlyThatProblemAndKeepsTheRest() {
+        stubFreshPlan();
+        List<GenerationItem> items = new ArrayList<>(nineSuccesses());
+        GeneratedProblem blank = new GeneratedProblem(com.cocky.cockyserver.ai.dto.Language.PYTHON,
+                com.cocky.cockyserver.ai.dto.Difficulty.EASY, " ", "지문",
+                List.of(new ExampleIo("in1", "out1")), "answer code", "시뮬레이션");
+        items.set(0, GenerationItem.success(blank, 1));
+        when(problemGenerator.generate(any())).thenReturn(new GenerationOutcome(items));
+
+        RoundGenerationResult result = schedulerService.triggerRoundGeneration();
+
+        assertFalse(result.skipped());
+        assertEquals(8, result.successCount());
+        assertEquals(1, result.failureCount());
+        verify(problemRepository, times(8)).save(any());
     }
 
     @Test
@@ -278,8 +381,8 @@ class RoundSchedulerServiceTest {
         when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.of(existing));
         when(problemRepository.existsByRoundId(5L)).thenReturn(false);
         when(roundRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc()).thenReturn(List.of());
-        when(problemRepository.findTop20ByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(aiGenerationLogRepository.findSubtypesByTopicId(any())).thenReturn(List.of());
+        when(problemRepository.findRecentByTopicId(any(), any())).thenReturn(List.of());
         when(problemGenerator.generate(any())).thenReturn(new GenerationOutcome(nineSuccesses()));
 
         RoundGenerationResult result = schedulerService.triggerRoundGeneration();
@@ -300,8 +403,8 @@ class RoundSchedulerServiceTest {
         when(roundRepository.findByRoundDate(TARGET_DATE)).thenReturn(Optional.of(existing));
         when(problemRepository.existsByRoundId(5L)).thenReturn(false);
         when(roundRepository.findById(5L)).thenReturn(Optional.of(existing));
-        when(aiGenerationLogRepository.findTop30BySubtypeIsNotNullOrderByCreatedAtDesc()).thenReturn(List.of());
-        when(problemRepository.findTop20ByOrderByCreatedAtDesc()).thenReturn(List.of());
+        when(aiGenerationLogRepository.findSubtypesByTopicId(any())).thenReturn(List.of());
+        when(problemRepository.findRecentByTopicId(any(), any())).thenReturn(List.of());
         when(problemGenerator.generate(any())).thenReturn(new GenerationOutcome(nineFailures()));
 
         RoundGenerationResult result = schedulerService.triggerRoundGeneration();

@@ -77,6 +77,17 @@ class UserServiceTest {
     }
 
     @Test
+    void getMe는_닉네임이_있으면_내려주고_없으면_null이다() {
+        User withNickname = user();
+        withNickname.updateAnonymousNickname("파란 재귀함수");
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(withNickname));
+        assertEquals("파란 재귀함수", userService.getMe(USER_ID).anonymousNickname());
+
+        when(userRepository.findById(2L)).thenReturn(Optional.of(user(2L)));
+        assertEquals(null, userService.getMe(2L).anonymousNickname());
+    }
+
+    @Test
     void 토글_on_시_닉네임이_없으면_생성해서_저장한다() {
         User user = user();
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user));

@@ -6,10 +6,13 @@ import com.cocky.cockyserver.domain.auth.config.DataGsmProperties;
 import com.cocky.cockyserver.domain.auth.exception.OAuthCodeInvalidException;
 import com.cocky.cockyserver.domain.auth.exception.OAuthServerException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.net.http.HttpClient;
+import java.time.Duration;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -28,6 +31,9 @@ public class DataGsmOauthClient {
 
     private static final Logger log = LoggerFactory.getLogger(DataGsmOauthClient.class);
 
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(5);
+
     private final DataGsmProperties properties;
     private final RestClient authorizationClient;
     private final RestClient resourceClient;
@@ -36,6 +42,7 @@ public class DataGsmOauthClient {
         this.properties = properties;
         MappingJackson2HttpMessageConverter converter = new MappingJackson2HttpMessageConverter(objectMapper);
         this.authorizationClient = RestClient.builder()
+                .requestFactory(timeoutRequestFactory())
                 .baseUrl(properties.authorizationBaseUrl())
                 .messageConverters(converters -> {
                     converters.clear();
@@ -43,12 +50,27 @@ public class DataGsmOauthClient {
                 })
                 .build();
         this.resourceClient = RestClient.builder()
+                .requestFactory(timeoutRequestFactory())
                 .baseUrl(properties.resourceBaseUrl())
                 .messageConverters(converters -> {
                     converters.clear();
                     converters.add(converter);
                 })
                 .build();
+    }
+
+    /**
+     * 연결/읽기 제한 시간을 반드시 건다 — 없으면 DataGSM이 멈췄을 때 로그인 요청이 끝없이 기다린다.
+     * 두 호출(토큰 교환 + 사용자 정보)이 합쳐도 약 10초 안에 {@link OAuthServerException}으로 끝난다.
+     */
+    private static JdkClientHttpRequestFactory timeoutRequestFactory() {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(CONNECT_TIMEOUT)
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(READ_TIMEOUT);
+        return factory;
     }
 
     /** 인가 코드를 DataGSM access_token으로 교환한다. 실패 시 항상 {@link OAuthCodeInvalidException}. */

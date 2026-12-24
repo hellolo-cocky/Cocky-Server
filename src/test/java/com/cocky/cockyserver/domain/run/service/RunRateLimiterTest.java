@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class RunRateLimiterTest {
 
     private final MutableClock clock = new MutableClock();
-    private final RunRateLimiter limiter = new RunRateLimiter(new RunProperties(2), clock);
+    private final RunRateLimiter limiter = new RunRateLimiter(new RunProperties(2, 5), clock);
 
     @Test
     void 한도까지는_허용하고_초과하면_예외다() {
@@ -23,6 +23,17 @@ class RunRateLimiterTest {
         limiter.check(1L);
 
         assertThatThrownBy(() -> limiter.check(1L)).isInstanceOf(RunRateLimitExceededException.class);
+    }
+
+    @Test
+    void 제출은_분당_5회까지_허용하고_6번째는_429_예외이며_run과_따로_센다() {
+        RunRateLimiter submitLimiter = new RunRateLimiter(new RunProperties(2, 5), clock);
+        for (int i = 0; i < 5; i++) {
+            submitLimiter.checkSubmit(1L);
+        }
+
+        assertThatThrownBy(() -> submitLimiter.checkSubmit(1L)).isInstanceOf(RunRateLimitExceededException.class);
+        assertThatCode(() -> submitLimiter.check(1L)).doesNotThrowAnyException();
     }
 
     @Test
@@ -52,6 +63,32 @@ class RunRateLimiterTest {
         limiter.check(1L);
 
         assertThatCode(() -> limiter.check(2L)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void refund하면_run_호출_1건이_되돌려져_다시_실행할_수_있다() {
+        limiter.check(1L);
+        limiter.check(1L);
+
+        limiter.refund(1L);
+
+        assertThatCode(() -> limiter.check(1L)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void refund는_제출_한도에_영향을_주지_않는다() {
+        RunRateLimiter submitLimiter = new RunRateLimiter(new RunProperties(2, 2), clock);
+        submitLimiter.checkSubmit(1L);
+        submitLimiter.checkSubmit(1L);
+
+        submitLimiter.refund(1L);
+
+        assertThatThrownBy(() -> submitLimiter.checkSubmit(1L)).isInstanceOf(RunRateLimitExceededException.class);
+    }
+
+    @Test
+    void 기록이_없을_때_refund는_아무_일도_없다() {
+        assertThatCode(() -> limiter.refund(9L)).doesNotThrowAnyException();
     }
 
     @Test

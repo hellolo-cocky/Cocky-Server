@@ -7,9 +7,16 @@ import java.math.BigDecimal;
 /**
  * rankChange = 직전 동일 기간 스냅샷 순위 - 현재 순위(양수면 상승). 직전 스냅샷에 없던 유저이거나 직전
  * 스냅샷 자체가 없으면 null(프론트에서 NEW 표시). solvedCount = 해당 기간에 AC를 받은 distinct 문제 수.
+ * isMe = 요청한 사용자 본인의 행(컨트롤러가 채운다). 서비스·캐시가 만든 값은 항상 false.
  */
 public record RankingEntryResponse(Integer rank, Long userId, String nickname, BigDecimal score,
-                                   Integer rankChange, long solvedCount) {
+                                   Integer rankChange, long solvedCount, boolean isMe) {
+
+    /** 요청한 사용자 본인의 행인지 표시한 복사본. userId는 프론트 전환이 끝날 때까지 그대로 둔다. */
+    public RankingEntryResponse withIsMe(Long viewerId) {
+        return new RankingEntryResponse(rank, userId, nickname, score, rankChange, solvedCount,
+                viewerId != null && viewerId.equals(userId));
+    }
 
     /**
      * 이름은 스냅샷에 저장돼 있지 않고 {@code snapshot.getUser()}(FK 연관관계)로 매번 조회 시점의
@@ -26,10 +33,14 @@ public record RankingEntryResponse(Integer rank, Long userId, String nickname, B
      * isAnonymousDefault=true인데 anonymousNickname이 null인 상태는 정상 경로에서 발생하지 않는다.)
      */
     public static RankingEntryResponse from(RankingSnapshot snapshot, Integer previousRank, long solvedCount) {
-        User user = snapshot.getUser();
+        return of(snapshot.getUser(), snapshot.getRank(), snapshot.getScore(), previousRank, solvedCount);
+    }
+
+    /** 스냅샷 없이 집계 결과만 있는 진행 중 기간(실시간 랭킹)용. 이름·익명·rankChange 규칙은 {@link #from}과 같다. */
+    public static RankingEntryResponse of(User user, int rank, BigDecimal score, Integer previousRank,
+                                          long solvedCount) {
         String nickname = user.isAnonymousDefault() ? user.getAnonymousNickname() : user.getName();
-        Integer rankChange = previousRank == null ? null : previousRank - snapshot.getRank();
-        return new RankingEntryResponse(snapshot.getRank(), user.getId(), nickname, snapshot.getScore(),
-                rankChange, solvedCount);
+        Integer rankChange = previousRank == null ? null : previousRank - rank;
+        return new RankingEntryResponse(rank, user.getId(), nickname, score, rankChange, solvedCount, false);
     }
 }

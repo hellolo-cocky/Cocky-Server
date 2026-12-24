@@ -40,17 +40,14 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testAnnotationProcessor 'org.projectlombok:lombok'
     testRuntimeOnly 'com.h2database:h2'
+
+    // 실제 MySQL로 Flyway 마이그레이션 + ddl-auto: validate를 확인하는 테스트용 (Docker 필요)
+    testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
+    testImplementation 'org.testcontainers:testcontainers-mysql'
 }
 
 tasks.named('test') {
-    useJUnitPlatform {
-        // judge0-it: 실제 Judge0 인스턴스가 떠 있어야 하는 수동 검증용 태그.
-        // 평소 ./gradlew test(CI 포함)에서는 제외하고, 필요할 때만
-        // ./gradlew test --tests "*Judge0AdapterIT" -PincludeJudge0IT 로 직접 돌린다.
-        if (!project.hasProperty('includeJudge0IT')) {
-            excludeTags 'judge0-it'
-        }
-    }
+    useJUnitPlatform()
 }
 
 tasks.named('bootRun') {

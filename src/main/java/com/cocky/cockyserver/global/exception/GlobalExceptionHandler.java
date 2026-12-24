@@ -10,7 +10,6 @@ import com.cocky.cockyserver.domain.auth.exception.SignupNotAllowedException;
 import com.cocky.cockyserver.domain.post.exception.PostForbiddenException;
 import com.cocky.cockyserver.domain.post.exception.PostNotFoundException;
 import com.cocky.cockyserver.domain.problem.exception.ProblemNotFoundException;
-import com.cocky.cockyserver.domain.ranking.exception.RankingNotFoundException;
 import com.cocky.cockyserver.domain.ranking.exception.UnsupportedRankingCombinationException;
 import com.cocky.cockyserver.domain.round.exception.RoundNotFoundException;
 import com.cocky.cockyserver.domain.run.exception.RunRateLimitExceededException;
@@ -19,11 +18,13 @@ import com.cocky.cockyserver.domain.submission.exception.LanguageMismatchExcepti
 import com.cocky.cockyserver.domain.submission.exception.RoundClosedException;
 import com.cocky.cockyserver.domain.submission.exception.SubmissionNotFoundException;
 import com.cocky.cockyserver.domain.submission.exception.TestCaseNotConfiguredException;
+import com.cocky.cockyserver.domain.submission.judge.JudgeBusyException;
 import com.cocky.cockyserver.domain.submission.judge.JudgeExecutionException;
 import com.cocky.cockyserver.domain.topic.exception.TopicNotFoundException;
 import com.cocky.cockyserver.domain.user.exception.UserNotFoundException;
 import com.cocky.cockyserver.global.security.AuthErrorCode;
 import org.springframework.http.HttpHeaders;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -37,6 +38,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 /** JwtAuthenticationEntryPoint의 401 응답과 동일한 {code, message} 형태로 에러를 내려준다. */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ErrorResponse> handleInvalidRequest(MethodArgumentNotValidException e) {
@@ -102,6 +105,14 @@ public class GlobalExceptionHandler {
                 .body(new ErrorResponse("ROUND_CLOSED", e.getMessage()));
     }
 
+    /** 채점 대기열 대기 초과/runner 혼잡(429) — 502보다 구체적인 핸들러가 우선한다. */
+    @ExceptionHandler(JudgeBusyException.class)
+    public ResponseEntity<ErrorResponse> handleJudgeBusy(JudgeBusyException e) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, "5")
+                .body(new ErrorResponse("JUDGE_BUSY", e.getMessage()));
+    }
+
     @ExceptionHandler(JudgeExecutionException.class)
     public ResponseEntity<ErrorResponse> handleJudgeExecutionFailed(JudgeExecutionException e) {
         return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
@@ -139,12 +150,6 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleTestCaseNotConfigured(TestCaseNotConfiguredException e) {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("TEST_CASE_NOT_CONFIGURED", e.getMessage()));
-    }
-
-    @ExceptionHandler(RankingNotFoundException.class)
-    public ResponseEntity<ErrorResponse> handleRankingNotFound(RankingNotFoundException e) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(new ErrorResponse("RANKING_NOT_FOUND", e.getMessage()));
     }
 
     @ExceptionHandler(UnsupportedRankingCombinationException.class)
@@ -210,5 +215,30 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handlePostForbidden(PostForbiddenException e) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(new ErrorResponse("POST_FORBIDDEN", e.getMessage()));
+    }
+
+    /** 권한 부족(컨트롤러 안에서 던져진 경우). 필터 단계의 403은 JwtAccessDeniedHandler가 처리한다. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(AccessDeniedException e) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse("FORBIDDEN", "접근 권한이 없습니다."));
+    }
+
+    /**
+     * 위에서 개별로 다루지 않은 나머지 예외. 404(없는 경로)·405·415처럼 Spring이 상태 코드를 알고 있는
+     * 예외({@link org.springframework.web.ErrorResponse})는 그 상태 그대로 {code, message}로 내리고,
+     * 그 외는 500 INTERNAL_ERROR로 내리되 내부 메시지는 노출하지 않는다.
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
+        if (e instanceof org.springframework.web.ErrorResponse springError) {
+            HttpStatus status = HttpStatus.resolve(springError.getStatusCode().value());
+            String code = status != null ? status.name() : "ERROR";
+            return ResponseEntity.status(springError.getStatusCode())
+                    .body(new ErrorResponse(code, status != null ? status.getReasonPhrase() : "요청을 처리할 수 없습니다."));
+        }
+        log.error("처리하지 않은 예외", e);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .body(new ErrorResponse("INTERNAL_ERROR", "서버 오류가 발생했습니다."));
     }
 }

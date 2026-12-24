@@ -56,7 +56,8 @@ class AuthServiceTest {
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(dataGsmOauthClient, userRepository, jwtProvider, "admin@gsm.hs.kr");
+        authService = new AuthService(dataGsmOauthClient, userRepository, jwtProvider, "admin@gsm.hs.kr",
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
     }
 
     private DataGsmUserInfoResponse eligibleStudent(Long id, String email) {
@@ -124,6 +125,39 @@ class AuthServiceTest {
         ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(captor.capture());
         assertEquals(Role.ADMIN, captor.getValue().getRole());
+    }
+
+    private User signinExisting(String adminEmailsConfig, Role currentRole, String email) {
+        AuthService service = new AuthService(dataGsmOauthClient, userRepository, jwtProvider, adminEmailsConfig,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class));
+        User existing = new User(500L, email, "김철수", 1, 2, 3, "SW과", currentRole);
+        when(dataGsmOauthClient.exchangeToken(CODE)).thenReturn(DATAGSM_ACCESS_TOKEN);
+        when(dataGsmOauthClient.fetchUserInfo(DATAGSM_ACCESS_TOKEN)).thenReturn(eligibleStudent(500L, email));
+        when(userRepository.findByDatagsmId(500L)).thenReturn(Optional.of(existing));
+        when(jwtProvider.generateAccessToken(any(), any())).thenReturn("access-token");
+        when(jwtProvider.generateRefreshToken(any())).thenReturn("refresh-token");
+        service.signin(CODE);
+        return existing;
+    }
+
+    @Test
+    void ADMIN_EMAILS에_추가된_기존_사용자는_다음_로그인에_ADMIN이_된다() {
+        assertEquals(Role.ADMIN, signinExisting("new-admin@gsm.hs.kr", Role.STUDENT, "new-admin@gsm.hs.kr").getRole());
+    }
+
+    @Test
+    void 이메일_대소문자가_달라도_ADMIN으로_본다() {
+        assertEquals(Role.ADMIN, signinExisting("Foo@GSM.hs.kr", Role.STUDENT, "foo@gsm.hs.kr").getRole());
+    }
+
+    @Test
+    void ADMIN_EMAILS에서_빠진_기존_ADMIN은_다음_로그인에_STUDENT가_된다() {
+        assertEquals(Role.STUDENT, signinExisting("other@gsm.hs.kr", Role.ADMIN, "old-admin@gsm.hs.kr").getRole());
+    }
+
+    @Test
+    void ADMIN_EMAILS가_비어_있으면_기존_권한을_건드리지_않는다() {
+        assertEquals(Role.ADMIN, signinExisting("", Role.ADMIN, "old-admin@gsm.hs.kr").getRole());
     }
 
     @Test
