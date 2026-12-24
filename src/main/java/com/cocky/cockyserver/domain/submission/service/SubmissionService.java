@@ -155,20 +155,32 @@ public class SubmissionService {
 
     /**
      * 같은 사용자·문제·코드로 이전에 받은 AI 피드백(채점 결과가 같고 점수·이유가 모두 있는 것). 없으면 null.
-     * DB의 '=' 비교는 대소문자를 구분하지 않으므로 코드 비교는 Java equals로 한다.
+     * DB의 '=' 비교는 대소문자를 구분하지 않으므로 코드 비교는 Java에서 한다(빈 줄·줄 끝 공백은 무시).
      */
     private ReusedFeedback findReusableFeedback(Long userId, SubmissionRequest request, JudgeResult judgeResult) {
         return submissionRepository
                 .findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(userId, request.problemId())
                 .stream()
                 .filter(prev -> prev.getVerdict() == judgeResult.verdict()
-                        && request.code().equals(prev.getCode())
+                        && sameCode(request.code(), prev.getCode())
                         && prev.getTimeScore() != null && prev.getReadabilityScore() != null
                         && prev.getOriginalityScore() != null && !prev.getFeedbackComment().isBlank())
                 .findFirst()
                 .map(prev -> new ReusedFeedback(prev.getTimeScore(), prev.getReadabilityScore(),
                         prev.getOriginalityScore(), prev.getFeedbackComment()))
                 .orElse(null);
+    }
+
+    /** 빈 줄과 줄 끝 공백은 무시하고 비교한다. 들여쓰기·대소문자 등 나머지는 그대로 비교한다. */
+    private static boolean sameCode(String a, String b) {
+        return a != null && b != null && normalizeForReuse(a).equals(normalizeForReuse(b));
+    }
+
+    private static String normalizeForReuse(String code) {
+        return Arrays.stream(code.split("\\R"))
+                .map(String::stripTrailing)
+                .filter(line -> !line.isEmpty())
+                .collect(Collectors.joining("\n"));
     }
 
     private record ReusedFeedback(BigDecimal timeScore, BigDecimal readabilityScore, BigDecimal originalityScore,

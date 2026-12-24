@@ -246,6 +246,36 @@ class SubmissionServiceTest {
     }
 
     @Test
+    void 빈_줄과_줄_끝_공백만_다른_코드는_이전_AI_점수를_재사용한다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem,
+                "import sys\n\ndef f():\n    return 1   \n\n\nprint(f())\n")));
+
+        submissionService.submit(USER_ID, new SubmissionRequest(PROBLEM_ID, Language.PYTHON,
+                "import sys\ndef f():\n    return 1\nprint(f())", false));
+
+        verifyNoInteractions(instantFeedbackProvider);
+    }
+
+    @Test
+    void 들여쓰기가_다른_코드는_재사용하지_않고_AI를_새로_부른다() {
+        Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
+        User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
+        stubAcSubmit(problem, user);
+        when(submissionRepository.findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(
+                USER_ID, PROBLEM_ID)).thenReturn(List.of(previousWithFeedback(user, problem,
+                "def f():\n    return 1\nprint(f())")));
+
+        submissionService.submit(USER_ID, new SubmissionRequest(PROBLEM_ID, Language.PYTHON,
+                "def f():\n  return 1\nprint(f())", false));
+
+        verify(instantFeedbackProvider).evaluate(any());
+    }
+
+    @Test
     void 컴파일_에러면_에러_메시지와_통과_개수를_저장한다() {
         Problem problem = problem(activeRound(), Language.PYTHON, Difficulty.HARD);
         User user = new User(100L, "student@gsm.hs.kr", "홍길동", 2, 3, 15, "SW과", Role.STUDENT);
