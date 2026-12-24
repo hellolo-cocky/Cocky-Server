@@ -70,12 +70,13 @@ public final class PromptTemplates {
         String base = """
                 언어: %s
                 난이도: %s
-                이번 주 대주제: %s
+                난이도 기준: %s
+                이번 회차 주제: %s
                 회차 세부 유형: %s
                 지난 출제 유형(중복 회피): %s
                 요구사항: 위 유형과 겹치지 않는 새로운 문제. 난이도에 맞는 복잡도.
                 JSON 스키마로만 응답.
-                """.formatted(lang, diff, req.weeklyTopic(), req.roundSubtype(), pastTypes);
+                """.formatted(lang, diff, tierGuide(diff), req.topic(), req.roundSubtype(), pastTypes);
         if (seenTitles != null && !seenTitles.isEmpty()) {
             base += "이미 이 회차에 있는 문제 제목(같은 제목·같은 소재 금지): " + String.join(", ", seenTitles) + "\n";
         }
@@ -86,6 +87,19 @@ public final class PromptTemplates {
                 직전 시도 실패 사유: %s
                 위 실패 원인을 교정한 새 문제를 생성하라.
                 """.formatted(lastFailure);
+    }
+
+    /** 난이도별 출제 범위. 모델이 EASY를 알아서 해석해 Bronze에 어려운 알고리즘이 나오던 문제를 막는다. */
+    static String tierGuide(Difficulty diff) {
+        return switch (diff) {
+            case EASY -> "프로그래밍을 막 배운 학생이 10~15분 안에 푸는 문제. "
+                    + "입출력, 조건문, 반복문, 1차원 배열, 문자열 기본 연산만으로 풀려야 한다. "
+                    + "그래프 탐색, 위상 정렬, DP, 재귀, 백트래킹, 우선순위 큐, 정렬 직접 구현이 필요한 문제는 금지. "
+                    + "주제와 세부 유형이 어려우면 그 알고리즘을 쓰지 말고 소재나 기초 개념만 가져온다"
+                    + "(예: 그래프면 각 번호가 몇 번 나오는지 세기). 세부 유형보다 이 기준이 우선이다.";
+            case NORMAL -> "세부 유형의 기본 형태를 그대로 적용하면 풀리는 문제. 알고리즘은 하나만 쓴다.";
+            case HARD -> "세부 유형을 응용하거나 조건을 하나 더 얹은 문제. 30~60분 안에 풀 수 있어야 한다.";
+        };
     }
 
     public static final String REPAIR_SYSTEM = """
@@ -142,7 +156,13 @@ public final class PromptTemplates {
             단, 풀이 독창성은 이 공통 기준의 예외이며 아래 별도 기준을 따른다.
             - 시간복잡도 효율: 문제 제한에서 최적이면 10점. 통과는 하지만 비효율적이면 6~8점.
               크게 비효율적이면 5점 이하.
-            - 코드 가독성: 이름과 구조가 명확하면 10점. 코드가 짧다는 이유로 감점하지 않는다.
+            - 코드 가독성(감점표): 10점에서 시작해 아래 항목만 감점한다. 점수는 정수이고 최저 0점이다.
+              · 중복 import, 안 쓰는 import·변수·코드: 1개당 -1 (선언만 하고 안 쓰는 input = sys.stdin.readline 포함)
+              · 단, 입력 형식 때문에 읽기만 한 값(예: n, m, k 중 안 쓰는 n)은 감점하지 않는다.
+              · 불필요하게 깊은 중첩이나 복잡한 구조: -2
+              · 들여쓰기·형식이 뒤섞임: -1
+              · 짧은 변수명, 주석 없음, 빈 줄 개수는 감점하지 않는다.
+              comment에 적용한 감점 항목과 각 점수를 적고, 10에서 감점 합계를 뺀 값이 score와 일치해야 한다.
             - 풀이 독창성(공통 기준의 예외): 접근의 독창성을 본다.
               9~10점: 남다른 관찰이나 접근으로 문제를 푼 경우.
               7~8점: 잘 알려진 표준 풀이를 알맞게 쓴 경우.
@@ -214,7 +234,7 @@ public final class PromptTemplates {
                 언어별 푼 문제 수: %s
                 난이도별 푼 문제 수: %s
                 틀린 유형 빈도(제출 기준): %s
-                다음 기간 대주제: %s
+                다음 기간 주제: %s
                 """.formatted(period, stats.submissionCount(), stats.solvedCount(),
                 stats.languageCounts(), toTierNames(stats.difficultyCounts()),
                 stats.wrongTypeCounts(), next);

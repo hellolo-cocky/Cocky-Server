@@ -25,6 +25,12 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
 
+springdoc:
+  api-docs:
+    enabled: ${SWAGGER_ENABLED:false}
+  swagger-ui:
+    enabled: ${SWAGGER_ENABLED:false}
+
 jwt:
   secret-key: ${JWT_SECRET_KEY:local-dev-only-jwt-secret-key-please-change-in-production-0000000000}
   access-expiration: ${JWT_ACCESS_EXPIRATION:3600000}

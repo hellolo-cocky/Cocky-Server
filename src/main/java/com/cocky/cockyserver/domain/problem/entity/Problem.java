@@ -3,6 +3,7 @@ package com.cocky.cockyserver.domain.problem.entity;
 import com.cocky.cockyserver.domain.round.entity.Round;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EntityListeners;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.FetchType;
@@ -15,9 +16,12 @@ import jakarta.persistence.ManyToOne;
 import java.time.LocalDateTime;
 import lombok.AccessLevel;
 import lombok.Getter;
+import org.springframework.data.annotation.CreatedDate;
+import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import lombok.NoArgsConstructor;
 
 @Entity
+@EntityListeners(AuditingEntityListener.class)
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Problem {
@@ -48,6 +52,7 @@ public class Problem {
     @Column(name = "is_ai_generated", nullable = false)
     private boolean aiGenerated;
 
+    @CreatedDate
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
@@ -59,6 +64,5 @@ public class Problem {
         this.language = language;
         this.difficulty = difficulty;
         this.aiGenerated = aiGenerated;
-        this.createdAt = LocalDateTime.now();
     }
 }

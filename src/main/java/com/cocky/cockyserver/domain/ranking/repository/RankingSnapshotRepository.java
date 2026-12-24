@@ -11,12 +11,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface RankingSnapshotRepository extends JpaRepository<RankingSnapshot, Long> {
 
+    /** 스냅샷이 있는 회차 중 <b>회차 날짜가 가장 늦은</b> 회차의 id(id 순서가 아니라 날짜 순서). */
     @Query("select max(r.round.id) from RankingSnapshot r "
-            + "where r.periodType = :periodType and r.scopeType = :scopeType and r.round is not null")
+            + "where r.periodType = :periodType and r.scopeType = :scopeType and r.round is not null "
+            + "and r.round.roundDate = (select max(x.round.roundDate) from RankingSnapshot x "
+            + "where x.periodType = :periodType and x.scopeType = :scopeType and x.round is not null)")
     Optional<Long> findLatestRoundId(@Param("periodType") PeriodType periodType,
                                       @Param("scopeType") ScopeType scopeType);
 
-    @Query("select r from RankingSnapshot r join fetch r.user "
+    @Query("select r from RankingSnapshot r join fetch r.user join fetch r.round "
             + "where r.periodType = :periodType and r.scopeType = :scopeType and r.round.id = :roundId "
             + "order by r.rank asc")
     List<RankingSnapshot> findAllByPeriodTypeAndScopeTypeAndRoundIdOrderByRankAsc(
@@ -38,9 +41,12 @@ public interface RankingSnapshotRepository extends JpaRepository<RankingSnapshot
     Optional<String> findLatestPeriodKey(@Param("periodType") PeriodType periodType,
                                           @Param("scopeType") ScopeType scopeType);
 
-    /** TWO_DAY 직전 스냅샷(현재 라운드보다 앞선 라운드 중 가장 최근) 라운드 id. */
+    /** TWO_DAY 직전 스냅샷(현재 회차보다 <b>날짜가 앞선</b> 회차 중 가장 최근) 회차 id. */
     @Query("select max(r.round.id) from RankingSnapshot r "
-            + "where r.periodType = :periodType and r.scopeType = :scopeType and r.round.id < :roundId")
+            + "where r.periodType = :periodType and r.scopeType = :scopeType and r.round is not null "
+            + "and r.round.roundDate = (select max(x.round.roundDate) from RankingSnapshot x "
+            + "where x.periodType = :periodType and x.scopeType = :scopeType and x.round is not null "
+            + "and x.round.roundDate < (select cur.roundDate from Round cur where cur.id = :roundId))")
     Optional<Long> findPreviousRoundId(@Param("periodType") PeriodType periodType,
                                         @Param("scopeType") ScopeType scopeType,
                                         @Param("roundId") Long roundId);

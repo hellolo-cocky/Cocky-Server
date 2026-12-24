@@ -43,6 +43,29 @@ class RoundRepositoryTest {
     }
 
     @Test
+    void 마감_1초_구간_23시59분59초_500에도_회차가_열려_있다() {
+        Round round = persistRound(DAY1, 3, true);
+
+        assertThat(roundRepository.findOpenRound(DAY1.atTime(23, 59, 59, 500_000_000))).contains(round);
+        assertThat(roundRepository.findOpenRound(DAY1.atTime(23, 59, 59))).contains(round);
+    }
+
+    @Test
+    void 다음_날_0시가_되면_이전_회차는_닫히고_다음_회차가_열린다() {
+        persistRound(DAY1, 3, true);
+        Round next = persistRound(DAY2, 4, true);
+
+        assertThat(roundRepository.findOpenRound(DAY2.atStartOfDay())).contains(next);
+    }
+
+    @Test
+    void 회차_시작_전에는_열려_있지_않다() {
+        persistRound(DAY2, 4, true);
+
+        assertThat(roundRepository.findOpenRound(DAY2.atStartOfDay().minusNanos(1))).isEmpty();
+    }
+
+    @Test
     void topRound_skipsNewerEmptyInactiveRound() {
         Round real = persistRound(DAY1, 3, true);
         persistRound(DAY2, 4, false); // 전체 실패로 남은 빈 회차 — 더 최근 날짜

@@ -10,7 +10,8 @@ import static org.mockito.Mockito.when;
 
 import com.cocky.cockyserver.domain.post.dto.PostCreateRequest;
 import com.cocky.cockyserver.domain.post.dto.PostDetailResponse;
-import com.cocky.cockyserver.domain.post.dto.PostPageResponse;
+import com.cocky.cockyserver.domain.post.dto.PostListItemResponse;
+import com.cocky.cockyserver.global.dto.PageResponse;
 import com.cocky.cockyserver.domain.post.entity.Post;
 import com.cocky.cockyserver.domain.post.entity.PostCategory;
 import com.cocky.cockyserver.domain.post.exception.PostForbiddenException;
@@ -179,7 +180,7 @@ class PostServiceTest {
                 .thenReturn(new PageImpl<>(List.of(
                         post(1L, user(AUTHOR_ID, "학생", Role.STUDENT), PostCategory.QUESTION, "재귀 질문"))));
 
-        PostPageResponse response = postService.getPosts(AUTHOR_ID, PostCategory.QUESTION, "  재귀 ", 0, 20);
+        PageResponse<PostListItemResponse> response = postService.getPosts(AUTHOR_ID, PostCategory.QUESTION, "  재귀 ", 0, 20);
 
         assertThat(response.content()).hasSize(1);
         assertThat(response.content().get(0).title()).isEqualTo("재귀 질문");

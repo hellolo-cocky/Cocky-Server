@@ -13,8 +13,10 @@ import com.cocky.cockyserver.domain.user.repository.UserRepository;
 import com.cocky.cockyserver.global.entity.PeriodType;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -121,9 +123,10 @@ public class RankingBatchService {
 
     private RankingSnapshotResult doGenerateWeeklySnapshot() {
         LocalDateTime now = LocalDateTime.now(clock);
-        // 트리거가 일요일 00:05이므로 지난 월요일~토요일이 대상 기간이다.
-        LocalDate weekMonday = now.toLocalDate().minusDays(6);
-        LocalDate weekSaturday = now.toLocalDate().minusDays(1);
+        // 스케줄러는 일요일 00:05에 돌지만 관리자 API는 아무 요일에나 부를 수 있다. 실행 요일과 상관없이
+        // "가장 최근에 끝난 월~토"를 대상으로 해야 period_key가 항상 월요일 날짜가 된다.
+        LocalDate weekSaturday = now.toLocalDate().with(TemporalAdjusters.previous(DayOfWeek.SATURDAY));
+        LocalDate weekMonday = weekSaturday.minusDays(5);
         String periodKey = weekMonday.toString();
 
         if (rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndPeriodKey(
