@@ -5,7 +5,7 @@ import com.cocky.cockyserver.ai.dto.ExecResult;
 
 /**
  * 코드 실행 포트. 정답 검증에 사용. 로컬 실행(LocalProcessExecutor)이 기본이며
- * 향후 Judge0 구현으로 교체 가능(계약 동일).
+ * 다른 구현으로 교체 가능(계약 동일).
  */
 public interface CodeExecutor {
 

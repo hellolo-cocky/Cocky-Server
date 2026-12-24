@@ -47,14 +47,7 @@ dependencies {
 }
 
 tasks.named('test') {
-    useJUnitPlatform {
-        // judge0-it: 실제 Judge0 인스턴스가 떠 있어야 하는 수동 검증용 태그.
-        // 평소 ./gradlew test(CI 포함)에서는 제외하고, 필요할 때만
-        // ./gradlew test --tests "*Judge0AdapterIT" -PincludeJudge0IT 로 직접 돌린다.
-        if (!project.hasProperty('includeJudge0IT')) {
-            excludeTags 'judge0-it'
-        }
-    }
+    useJUnitPlatform()
 }
 
 tasks.named('bootRun') {
