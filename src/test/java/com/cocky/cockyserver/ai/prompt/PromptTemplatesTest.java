@@ -105,6 +105,24 @@ class PromptTemplatesTest {
     }
 
     @Test
+    void 시간복잡도는_빅오로만_판단하고_최적이면_10점을_준다() {
+        String p = PromptTemplates.INSTANT_SYSTEM;
+
+        assertThat(p).contains("점수는 정수다. 빅오(Big-O) 시간복잡도로만 판단하고, 빅오가 최적이면 반드시 10점을 준다.",
+                "딕셔너리와 배열의 차이 같은 자료구조 선택이나 상수 시간 차이로는 감점하지 않는다.");
+    }
+
+    @Test
+    void 출제_프롬프트는_hiddenInputs_개수_일치와_첫_예제_규칙을_지시한다() {
+        String p = PromptTemplates.GENERATION_SYSTEM;
+
+        assertThat(p).contains("실제 글자 수·원소 개수가 그 값과 정확히 같아야 한다.",
+                "나열하는 글자나 원소는 30개 이하로 한다.",
+                "examples의 첫 번째 예제는 지문의 규칙이 실제로 드러나는 값이어야 한다.",
+                "규칙이 적용되지 않는 최솟값(예: N=1)은 첫 번째 예제로 쓰지 않는다.");
+    }
+
+    @Test
     void 즉시_피드백_프롬프트는_정답_코드_금지_규칙을_유지한다() {
         String p = PromptTemplates.INSTANT_SYSTEM;
 
