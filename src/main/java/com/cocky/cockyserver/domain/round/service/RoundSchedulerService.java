@@ -140,7 +140,7 @@ public class RoundSchedulerService {
             outcome = generate(plan);
         } catch (RuntimeException e) {
             // ai.port.ProblemGenerator 계약상 조합 단위 실패는 예외 없이
-            // GenerationOutcome.failures()로 흡수된다 — 여기까지 예외가 올라오면
+            // GenerationOutcome의 실패 항목(GenerationItem.failure)으로 흡수된다 — 여기까지 예외가 올라오면
             // 계약 밖의 상황(AI 모듈 버그 등)이므로 회차 생성을 중단하고 바로 드러낸다.
             log.error("스케줄러: 문제 생성기 호출 자체가 실패 — {} 회차 생성 중단", targetDate, e);
             return RoundGenerationResult.skipped(targetDate, "문제 생성기 호출 실패: " + e.getMessage());
@@ -239,14 +239,15 @@ public class RoundSchedulerService {
                 .map(Problem::getContent)
                 .toList();
 
-        String roundSubtype = pickRoundSubtype(topic.getName(), pastTypes);
+        String roundSubtype = pickRoundSubtype(topic, pastTypes);
         return new Plan(topic, roundSubtype, pastTypes, pastStatements, reusedRoundId, null, List.of());
     }
 
-    private String pickRoundSubtype(String topicName, List<String> pastTypes) {
-        List<String> candidates = RoundSubtypes.CANDIDATES.get(topicName);
+    private String pickRoundSubtype(Topic topic, List<String> pastTypes) {
+        List<String> candidates = RoundSubtypes.CANDIDATES.get(topic.getTopicOrder());
         if (candidates == null || candidates.isEmpty()) {
-            throw new IllegalStateException("topic '" + topicName + "'에 대한 roundSubtype 후보가 없습니다");
+            throw new IllegalStateException("topic '" + topic.getName() + "'(topic_order=" + topic.getTopicOrder()
+                    + ")에 대한 roundSubtype 후보가 없습니다");
         }
         List<String> fresh = candidates.stream()
                 .filter(candidate -> !pastTypes.contains(candidate))

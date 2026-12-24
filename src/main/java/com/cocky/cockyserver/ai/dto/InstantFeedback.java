@@ -1,6 +1,5 @@
 package com.cocky.cockyserver.ai.dto;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -11,14 +10,6 @@ import java.util.Map;
  * @param personality    개성 코멘트.
  */
 public record InstantFeedback(List<FeedbackItem> items, String personality) {
-
-    /** 3항목 점수 합계(scale 2). */
-    public BigDecimal total() {
-        return items.stream()
-                .map(FeedbackItem::score)
-                .reduce(BigDecimal.ZERO, BigDecimal::add)
-                .setScale(2);
-    }
 
     /**
      * submission.feedback_comment(TEXT)에 저장할 문자열. DB 변경 없이 항목별 이유까지 남기려고

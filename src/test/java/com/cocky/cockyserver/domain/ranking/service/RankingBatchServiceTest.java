@@ -23,6 +23,7 @@ import com.cocky.cockyserver.domain.user.repository.UserRepository;
 import com.cocky.cockyserver.global.entity.PeriodType;
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -246,6 +247,36 @@ class RankingBatchServiceTest {
         assertEquals(WEEK_MONDAY, result.periodStart());
         assertEquals(WEEK_SATURDAY, result.periodEnd());
         assertEquals(0, result.generatedCount());
+    }
+
+    @Test
+    void 수요일에_수동_실행해도_가장_최근에_끝난_월_토가_기간이고_period_key는_월요일이다() {
+        LocalDateTime wednesday = LocalDateTime.of(2026, 7, 15, 10, 0);
+        RankingBatchService service = rankingBatchServiceWithClock(wednesday);
+        when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndPeriodKey(
+                PeriodType.WEEKLY, ScopeType.SCHOOL, WEEK_PERIOD_KEY))
+                .thenReturn(false);
+        when(submissionRepository.aggregateLatestScoreByUserForPeriod(WEEK_MONDAY, WEEK_SATURDAY))
+                .thenReturn(List.of());
+
+        RankingSnapshotResult result = service.generateWeeklySnapshot();
+
+        assertEquals(WEEK_MONDAY, result.periodStart());
+        assertEquals(WEEK_SATURDAY, result.periodEnd());
+        assertEquals(DayOfWeek.MONDAY, result.periodStart().getDayOfWeek());
+    }
+
+    @Test
+    void 토요일에_실행하면_아직_끝나지_않은_이번_주가_아니라_지난주를_대상으로_한다() {
+        RankingBatchService service = rankingBatchServiceWithClock(LocalDateTime.of(2026, 7, 18, 12, 0));
+        when(rankingSnapshotRepository.existsByPeriodTypeAndScopeTypeAndPeriodKey(
+                PeriodType.WEEKLY, ScopeType.SCHOOL, WEEK_PERIOD_KEY)).thenReturn(false);
+        when(submissionRepository.aggregateLatestScoreByUserForPeriod(WEEK_MONDAY, WEEK_SATURDAY))
+                .thenReturn(List.of());
+
+        RankingSnapshotResult result = service.generateWeeklySnapshot();
+
+        assertEquals(WEEK_MONDAY, result.periodStart());
     }
 
     @Test

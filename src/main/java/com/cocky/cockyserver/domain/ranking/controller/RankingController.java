@@ -1,6 +1,7 @@
 package com.cocky.cockyserver.domain.ranking.controller;
 
 import com.cocky.cockyserver.domain.ranking.dto.RankingListResponse;
+import com.cocky.cockyserver.domain.ranking.dto.RankingView;
 import com.cocky.cockyserver.domain.ranking.entity.ScopeType;
 import com.cocky.cockyserver.domain.ranking.service.RankingQueryService;
 import com.cocky.cockyserver.global.entity.PeriodType;
@@ -25,7 +26,8 @@ public class RankingController {
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam PeriodType period, @RequestParam ScopeType scope) {
         Long viewerId = principal != null ? principal.userId() : null;
-        return ResponseEntity.ok(new RankingListResponse(rankingQueryService.getRanking(period, scope).stream()
+        RankingView view = rankingQueryService.getRankingView(period, scope);
+        return ResponseEntity.ok(RankingListResponse.of(view, view.entries().stream()
                 .map(entry -> entry.withIsMe(viewerId))
                 .toList()));
     }

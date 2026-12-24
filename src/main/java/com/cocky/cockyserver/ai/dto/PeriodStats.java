@@ -10,7 +10,7 @@ import java.util.Map;
  * @param wrongTypeCounts  틀린 유형별 빈도(제출 기준).
  * @param submissionCount  제출 수 — 정답·오답 모두 센 횟수(PENDING 제외). 푼 문제 수와 다르다.
  * @param solvedCount      푼 문제 수 — AC를 받은 서로 다른 문제 수.
- * @param nextTopic        다음 기간 대주제(주간/월간 예습 추천용, null 가능).
+ * @param nextTopic        다음 기간 주제(주간/월간 예습 추천용, null 가능).
  */
 public record PeriodStats(
         Map<Language, Integer> languageCounts,
