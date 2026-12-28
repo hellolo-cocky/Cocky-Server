@@ -3,6 +3,7 @@ package com.cocky.cockyserver.ai.prompt;
 import com.cocky.cockyserver.ai.dto.ExampleIo;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -80,6 +81,16 @@ public final class StatementFormat {
             kept.append(line).append('\n');
         }
         return kept.toString().stripTrailing();
+    }
+
+    /** 지문을 첫 예제 제목 앞까지(body)와 그 뒤 전부(examples, 앞의 줄바꿈 포함)로 나눈다. 둘을 이으면 원문이다. */
+    public static Split splitExamples(String statement) {
+        Matcher heading = Pattern.compile("(?m)\\s*" + EXAMPLE_HEADING.pattern()).matcher(statement);
+        int at = heading.find() ? heading.start() : statement.length();
+        return new Split(statement.substring(0, at), statement.substring(at));
+    }
+
+    public record Split(String body, String examples) {
     }
 
     /** 지문 끝에 "## 예제 입력 N"/"## 예제 출력 N"을 값만(코드 블록 없이) 붙인다. */

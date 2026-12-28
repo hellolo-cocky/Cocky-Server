@@ -13,6 +13,7 @@ import com.cocky.cockyserver.ai.dto.Period;
 import com.cocky.cockyserver.ai.dto.PeriodFeedback;
 import com.cocky.cockyserver.ai.dto.PeriodStats;
 import com.cocky.cockyserver.ai.dto.Submission;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -66,11 +67,11 @@ class DemoFlowTest {
         var pf = new DemoPeriodFeedback();
         var stats = new PeriodStats(Map.of(Language.PYTHON, 5), Map.of(Difficulty.EASY, 3), Map.of(), 6, 5, "그래프 탐색");
 
-        PeriodFeedback round = pf.summarize(Period.ROUND, stats);
+        PeriodFeedback round = pf.summarize(Period.ROUND, stats, ContentLang.KO);
         assertFalse(round.summary().isBlank());
         assertNull(round.studyRecommend());
 
-        PeriodFeedback weekly = pf.summarize(Period.WEEKLY, stats);
+        PeriodFeedback weekly = pf.summarize(Period.WEEKLY, stats, ContentLang.KO);
         assertNotNull(weekly.studyRecommend());
         assertFalse(weekly.studyRecommend().isBlank());
     }

@@ -19,6 +19,7 @@ import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.P
 import com.cocky.cockyserver.domain.submission.judge.JudgeLimits;
 import com.cocky.cockyserver.domain.submission.judge.JudgeService;
 import java.time.Clock;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.Comparator;
@@ -65,18 +66,19 @@ public class ProblemService {
     private final JudgeService judgeService;
 
     @Transactional(readOnly = true)
-    public RoundProblemsResponse getCurrentRoundProblems() {
+    public RoundProblemsResponse getCurrentRoundProblems(ContentLang lang) {
         Round round = roundService.getCurrentActiveRound();
         List<Problem> roundProblems = problemRepository.findByRoundIdOrderByIdAsc(round.getId());
         Map<Long, ProblemSubmissionStats> stats = statsByProblemId(roundProblems);
         List<ProblemSummaryResponse> problems = roundProblems.stream()
-                .map(problem -> ProblemSummaryResponse.of(problem, stats.getOrDefault(problem.getId(), NO_SUBMISSIONS)))
+                .map(problem -> ProblemSummaryResponse.of(problem,
+                        stats.getOrDefault(problem.getId(), NO_SUBMISSIONS), lang))
                 .toList();
         return new RoundProblemsResponse(round.getId(), problems);
     }
 
     @Transactional(readOnly = true)
-    public ProblemDetailResponse getProblemDetail(Long problemId) {
+    public ProblemDetailResponse getProblemDetail(Long problemId, ContentLang lang) {
         // 공개 전 회차 문제도 존재하지 않는 문제와 같은 404(같은 메시지)로 응답해 존재 여부를 노출하지 않는다.
         Problem problem = problemRepository
                 .findOpenById(problemId, LocalDateTime.now(clock))
@@ -85,7 +87,8 @@ public class ProblemService {
         return ProblemDetailResponse.of(problem,
                 submissionRepository.aggregateStatsByProblemId(problem.getId()),
                 limits.timeLimitMs(),
-                limits.memoryLimitKb() / KB_PER_MB);
+                limits.memoryLimitKb() / KB_PER_MB,
+                lang);
     }
 
     /**
@@ -94,7 +97,8 @@ public class ProblemService {
      */
     @Transactional(readOnly = true)
     public PageResponse<ProblemListItemResponse> getProblems(Language language, Difficulty difficulty, String keyword,
-                                            ProblemSort sort, int page, int size) {
+                                            ProblemSort sort, int page, int size,
+                                            ContentLang lang) {
         LocalDateTime now = LocalDateTime.now(clock);
         // 게시판 검색과 같이 앞뒤 공백을 지우고, 비었으면 검색어 없음으로 본다.
         keyword = (keyword == null || keyword.isBlank()) ? null : keyword.strip();
@@ -114,7 +118,8 @@ public class ProblemService {
             stats = statsByProblemId(problems.getContent());
         }
         return PageResponse.from(problems.map(
-                problem -> ProblemListItemResponse.of(problem, stats.getOrDefault(problem.getId(), NO_SUBMISSIONS))));
+                problem -> ProblemListItemResponse.of(problem,
+                        stats.getOrDefault(problem.getId(), NO_SUBMISSIONS), lang)));
     }
 
     /** 정답률 정렬 결과 한 페이지와, 정렬에 쓴 전체 문제의 집계(응답 필드 재사용용). */

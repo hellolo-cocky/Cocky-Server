@@ -65,6 +65,11 @@ public class Submission {
     @Column(name = "feedback_comment", columnDefinition = "TEXT")
     private String feedbackComment;
 
+    /** feedbackComment의 일본어 번역. 일본어로 처음 볼 때 채운다. */
+    @Lob
+    @Column(name = "feedback_comment_ja", columnDefinition = "TEXT")
+    private String feedbackCommentJa;
+
     @Column(name = "is_latest", nullable = false)
     private boolean latest;
 

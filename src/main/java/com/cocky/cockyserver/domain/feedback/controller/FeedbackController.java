@@ -3,7 +3,9 @@ package com.cocky.cockyserver.domain.feedback.controller;
 import com.cocky.cockyserver.domain.feedback.FeedbackPeriod;
 import com.cocky.cockyserver.domain.feedback.dto.PeriodFeedbackResponse;
 import com.cocky.cockyserver.domain.feedback.service.FeedbackService;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import com.cocky.cockyserver.global.security.UserPrincipal;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,10 +24,11 @@ public class FeedbackController {
     @GetMapping("/periodic")
     public ResponseEntity<PeriodFeedbackResponse> getPeriodicFeedback(
             @AuthenticationPrincipal UserPrincipal principal, @RequestParam FeedbackPeriod period,
-            @RequestParam(defaultValue = "true") boolean summary) {
+            @RequestParam(defaultValue = "true") boolean summary, Locale locale) {
         // summary=false면 AI 총평 없이 통계만 바로 돌려준다(aiSummary·studyRecommend는 null).
         return ResponseEntity.ok(PeriodFeedbackResponse.from(summary
-                ? feedbackService.getPeriodicFeedbackWithStats(principal.userId(), period)
+                ? feedbackService.getPeriodicFeedbackWithStats(principal.userId(), period,
+                        ContentLang.from(locale))
                 : feedbackService.getPeriodicStatsOnly(principal.userId(), period)));
     }
 }

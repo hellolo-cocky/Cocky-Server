@@ -31,6 +31,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      * {@code NULL IS NULL}을 상수로 접어 V14/V15 인덱스를 그대로 탄다.
      */
     @Query(value = "select s.id as submissionId, p.id as problemId, p.title as problemTitle, "
+            + "p.titleJa as problemTitleJa, "
             + "p.difficulty as difficulty, s.language as language, s.verdict as verdict, s.score as score, "
             + "s.timeScore as timeScore, s.readabilityScore as readabilityScore, "
             + "s.originalityScore as originalityScore, s.submittedAt as submittedAt "
@@ -60,6 +61,10 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
 
     Optional<Submission> findByIdAndUserId(Long id, Long userId);
 
+    @Modifying
+    @Query("update Submission s set s.feedbackCommentJa = :comment where s.id = :id")
+    int updateFeedbackCommentJa(@Param("id") Long id, @Param("comment") String comment);
+
     /** 같은 코드 재제출 시 AI 피드백을 재사용하려고 이전 제출(피드백이 있는 것만)을 최신순으로 조회한다. */
     List<Submission> findTop20ByUserIdAndProblemIdAndFeedbackCommentIsNotNullOrderByIdDesc(Long userId, Long problemId);
 
@@ -67,6 +72,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
         Long getSubmissionId();
         Long getProblemId();
         String getProblemTitle();
+        String getProblemTitleJa();
         Difficulty getDifficulty();
         Language getLanguage();
         Verdict getVerdict();
@@ -105,7 +111,8 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
      * solved는 마지막 제출(is_latest)이 AC인지다. join이 아니라 exists라서 is_latest가 중복돼도 행이 늘지 않는다.
      * solved 파라미터가 null이면 전체. 정렬은 쿼리에 고정하고 호출부는 정렬 없는 Pageable만 넘긴다.
      */
-    @Query(value = "select p.id as problemId, p.title as problemTitle, p.difficulty as difficulty, "
+    @Query(value = "select p.id as problemId, p.title as problemTitle, p.titleJa as problemTitleJa, "
+            + "p.difficulty as difficulty, "
             + "s.verdict as lastVerdict, s.id as lastSubmissionId, s.submittedAt as lastSubmittedAt, "
             + "case when exists (" + LATEST_IS_AC + ") then true else false end as solved "
             + "from Submission s join s.problem p where " + LAST_WRONG_CONDITION
@@ -135,6 +142,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, Long> {
     interface WrongNoteRow {
         Long getProblemId();
         String getProblemTitle();
+        String getProblemTitleJa();
         Difficulty getDifficulty();
         Verdict getLastVerdict();
         Long getLastSubmissionId();

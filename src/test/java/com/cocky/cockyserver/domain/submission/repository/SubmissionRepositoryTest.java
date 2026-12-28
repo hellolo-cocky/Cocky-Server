@@ -12,6 +12,7 @@ import com.cocky.cockyserver.domain.topic.entity.Topic;
 import com.cocky.cockyserver.domain.user.entity.Role;
 import com.cocky.cockyserver.domain.user.entity.User;
 import com.cocky.cockyserver.global.config.JpaAuditingConfig;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import com.cocky.cockyserver.domain.submission.dto.SubmissionSummaryResponse;
 import jakarta.persistence.EntityManager;
 import java.math.BigDecimal;
@@ -300,7 +301,7 @@ class SubmissionRepositoryTest {
 
         var page = submissionRepository.findHistoryByUserId(me.getId(), null, null, null, PageRequest.of(0, 20));
 
-        assertThat(page.getContent().stream().map(SubmissionSummaryResponse::from).toList())
+        assertThat(page.getContent().stream().map(row -> SubmissionSummaryResponse.from(row, ContentLang.KO)).toList())
                 .extracting(SubmissionSummaryResponse::aiScore)
                 .containsExactly(new BigDecimal("6.50"), null);
     }

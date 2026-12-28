@@ -14,6 +14,7 @@ import com.cocky.cockyserver.domain.round.repository.RoundRepository;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository;
 import com.cocky.cockyserver.domain.topic.entity.Topic;
 import com.cocky.cockyserver.domain.topic.repository.TopicRepository;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -56,7 +57,7 @@ public class FeedbackService {
 
     private final PeriodFeedbackCache summaryCache = new PeriodFeedbackCache(SUMMARY_CACHE_MAX_ENTRIES);
 
-    /** 같은 (사용자, 기간) AI 총평 요청이 동시에 오면 한 번만 부르기 위한 진행 중 목록. */
+    /** 같은 (사용자, 기간, 언어) AI 총평 요청이 동시에 오면 한 번만 부르기 위한 진행 중 목록. */
     private final Map<PeriodFeedbackCache.Key, CompletableFuture<PeriodFeedback>> inFlight =
             new ConcurrentHashMap<>();
 
@@ -73,16 +74,16 @@ public class FeedbackService {
      *
      * <p>AI 총평 규칙: ① 제출 기록이 아예 없으면(제출 수 0) AI를 부르지 않고 총평 없이 통계만 반환한다.
      * 언어·난이도 통계는 AC 기준이라 오답만 있는 학생은 비어 있지만 제출은 있으므로 총평은 나온다.
-     * ② userId+period+통계가 같으면 메모리 캐시를 재사용한다. ③ AI가 실패하면 로그만 남기고 통계는 그대로,
+     * ② userId+period+언어가 같으면 메모리 캐시를 재사용한다. ③ AI가 실패하면 로그만 남기고 통계는 그대로,
      * 총평만 null로 반환한다(503으로 올리지 않는다 — "내 기록" 통계가 AI 장애에 막히지 않게).
      */
-    public PeriodFeedbackResult getPeriodicFeedbackWithStats(Long userId, FeedbackPeriod period) {
+    public PeriodFeedbackResult getPeriodicFeedbackWithStats(Long userId, FeedbackPeriod period, ContentLang lang) {
         PeriodStats stats = aggregateStats(userId, period);
         if (stats.submissionCount() == 0) {
             return new PeriodFeedbackResult(period, stats, null);
         }
 
-        PeriodFeedbackCache.Key key = new PeriodFeedbackCache.Key(userId, period);
+        PeriodFeedbackCache.Key key = new PeriodFeedbackCache.Key(userId, period, lang);
         try {
             return new PeriodFeedbackResult(period, stats, summarizeOnce(key, period, stats));
         } catch (PeriodFeedbackFailedException e) {
@@ -97,7 +98,7 @@ public class FeedbackService {
     }
 
     /**
-     * 캐시(사용자·기간별 30분) → 진행 중인 같은 요청 합류 → AI 호출 순서. 같은 키로 동시에 여러 요청이
+     * 캐시(사용자·기간·언어별 30분) → 진행 중인 같은 요청 합류 → AI 호출 순서. 같은 키로 동시에 여러 요청이
      * 오면 AI는 한 번만 부르고 나머지는 그 결과를 기다린다. 실패는 캐시하지 않는다.
      */
     private PeriodFeedback summarizeOnce(PeriodFeedbackCache.Key key, FeedbackPeriod period, PeriodStats stats) {
@@ -118,7 +119,7 @@ public class FeedbackService {
             }
         }
         try {
-            PeriodFeedback feedback = periodFeedbackProvider.summarize(toAiPeriod(period), stats);
+            PeriodFeedback feedback = periodFeedbackProvider.summarize(toAiPeriod(period), stats, key.lang());
             summaryCache.put(key, feedback);
             mine.complete(feedback);
             return feedback;

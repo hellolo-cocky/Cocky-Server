@@ -15,6 +15,8 @@ import com.cocky.cockyserver.ai.dto.FeedbackCategory;
 import com.cocky.cockyserver.ai.dto.FeedbackItem;
 import com.cocky.cockyserver.ai.dto.InstantFeedback;
 import com.cocky.cockyserver.ai.port.InstantFeedbackProvider;
+import com.cocky.cockyserver.ai.port.TranslationFailedException;
+import com.cocky.cockyserver.ai.port.Translator;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
@@ -38,6 +40,7 @@ import com.cocky.cockyserver.domain.user.entity.Role;
 import com.cocky.cockyserver.domain.user.entity.User;
 import com.cocky.cockyserver.domain.user.repository.UserRepository;
 import com.cocky.cockyserver.global.exception.InputTooLargeException;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
@@ -79,6 +82,9 @@ class SubmissionServiceTest {
     private InstantFeedbackProvider instantFeedbackProvider;
 
     @Mock
+    private Translator translator;
+
+    @Mock
     private PlatformTransactionManager transactionManager;
 
     private SubmissionService submissionService;
@@ -87,7 +93,7 @@ class SubmissionServiceTest {
     void setUp() {
         Clock clock = Clock.fixed(NOW.atZone(ZoneId.systemDefault()).toInstant(), ZoneId.systemDefault());
         submissionService = new SubmissionService(problemRepository, testCaseRepository, submissionRepository,
-                userRepository, judgeService, instantFeedbackProvider, clock, transactionManager,
+                userRepository, judgeService, instantFeedbackProvider, translator, clock, transactionManager,
                 mock(com.cocky.cockyserver.domain.run.service.RunRateLimiter.class));
     }
 
@@ -455,5 +461,29 @@ class SubmissionServiceTest {
         submissionService.submit(USER_ID, request(Language.PYTHON, false));
 
         assertFalse(captor.getValue().isAnonymous());
+    }
+
+    private Submission submissionWithFeedback() {
+        Submission submission = new Submission(null, null, Language.PYTHON, "print(1)", false, NOW);
+        submission.applyFeedback(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, "잘했어요");
+        when(submissionRepository.findByIdAndUserId(1L, USER_ID)).thenReturn(Optional.of(submission));
+        return submission;
+    }
+
+    @Test
+    void 한국어로_보면_피드백을_번역하지_않는다() {
+        submissionWithFeedback();
+
+        assertEquals("잘했어요", submissionService.getFeedback(USER_ID, 1L, ContentLang.KO).orElseThrow().comment());
+        verifyNoInteractions(translator);
+    }
+
+    @Test
+    void 피드백_번역에_실패하면_한국어를_돌려주고_저장하지_않는다() {
+        submissionWithFeedback();
+        when(translator.translateFeedback("잘했어요")).thenThrow(new TranslationFailedException("실패", null, true));
+
+        assertEquals("잘했어요", submissionService.getFeedback(USER_ID, 1L, ContentLang.JA).orElseThrow().comment());
+        verify(submissionRepository, never()).updateFeedbackCommentJa(any(), any());
     }
 }

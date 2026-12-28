@@ -3,10 +3,12 @@ package com.cocky.cockyserver.domain.problem.controller;
 import com.cocky.cockyserver.domain.problem.dto.ProblemDetailResponse;
 import com.cocky.cockyserver.domain.problem.dto.ProblemListItemResponse;
 import com.cocky.cockyserver.global.dto.PageResponse;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import com.cocky.cockyserver.domain.problem.dto.ProblemSort;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.problem.service.ProblemService;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,12 +29,14 @@ public class ProblemController {
             @RequestParam(required = false) Language language,
             @RequestParam(required = false) Difficulty difficulty,
             @RequestParam(required = false) String keyword,
-            @RequestParam(defaultValue = "LATEST") ProblemSort sort) {
-        return ResponseEntity.ok(problemService.getProblems(language, difficulty, keyword, sort, page, size));
+            @RequestParam(defaultValue = "LATEST") ProblemSort sort,
+            Locale locale) {
+        return ResponseEntity.ok(problemService.getProblems(language, difficulty, keyword, sort, page, size,
+                ContentLang.from(locale)));
     }
 
     @GetMapping("/api/v1/problems/{problemId}")
-    public ResponseEntity<ProblemDetailResponse> getProblemDetail(@PathVariable Long problemId) {
-        return ResponseEntity.ok(problemService.getProblemDetail(problemId));
+    public ResponseEntity<ProblemDetailResponse> getProblemDetail(@PathVariable Long problemId, Locale locale) {
+        return ResponseEntity.ok(problemService.getProblemDetail(problemId, ContentLang.from(locale)));
     }
 }

@@ -4,6 +4,7 @@ import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Language;
 import com.cocky.cockyserver.domain.submission.entity.Submission;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -14,12 +15,14 @@ public record SubmissionDetailResponse(
         BigDecimal timeComplexityScore, BigDecimal readabilityScore, BigDecimal originalityScore, String comment,
         LocalDateTime submittedAt, String compileOutput, Integer passedCount, Integer totalCount) {
 
-    public static SubmissionDetailResponse from(Submission submission) {
+    public static SubmissionDetailResponse from(Submission submission, ContentLang lang) {
         return new SubmissionDetailResponse(submission.getId(), submission.getProblem().getId(),
-                submission.getProblem().getTitle(), submission.getProblem().getDifficulty(),
+                submission.getProblem().getTitle(lang), submission.getProblem().getDifficulty(),
                 submission.getLanguage(), submission.getCode(), submission.getVerdict(), submission.getScore(),
                 submission.aiScore(), submission.getTimeScore(), submission.getReadabilityScore(),
-                submission.getOriginalityScore(), submission.getFeedbackComment(), submission.getSubmittedAt(),
+                submission.getOriginalityScore(),
+                lang.pick(submission.getFeedbackComment(), submission.getFeedbackCommentJa()),
+                submission.getSubmittedAt(),
                 submission.getCompileOutput(), submission.getPassedCount(), submission.getTotalCount());
     }
 }

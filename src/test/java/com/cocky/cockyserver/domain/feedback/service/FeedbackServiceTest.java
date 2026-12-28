@@ -20,6 +20,7 @@ import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository;
 import com.cocky.cockyserver.domain.topic.entity.Topic;
 import com.cocky.cockyserver.domain.topic.repository.TopicRepository;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -405,12 +406,12 @@ class FeedbackServiceTest {
             when(submissionRepository.aggregateLanguageCountsByUserAndPeriod(any(), any(), any()))
                     .thenReturn(List.of(javaRow));
             when(submissionRepository.countSubmissionsByUserAndPeriod(any(), any(), any())).thenReturn(1L);
-            when(provider.summarize(any(), any())).thenReturn(aiFeedback(period));
+            when(provider.summarize(any(), any(), any())).thenReturn(aiFeedback(period));
 
-            service.getPeriodicFeedbackWithStats(1L, period);
+            service.getPeriodicFeedbackWithStats(1L, period, ContentLang.KO);
 
             // API enum이 아니라 AI 모듈 계약 타입(ai.dto.Period)이 포트에 넘어가야 한다.
-            verify(provider).summarize(eq(com.cocky.cockyserver.ai.dto.Period.valueOf(period.name())), any());
+            verify(provider).summarize(eq(com.cocky.cockyserver.ai.dto.Period.valueOf(period.name())), any(), any());
         }
     }
 
@@ -456,87 +457,102 @@ class FeedbackServiceTest {
     void 풀이_기록이_없으면_AI를_부르지_않고_통계만_반환한다() {
         Fixture f = new Fixture(this);
 
-        var result = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        var result = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
 
         assertThat(result.feedback()).isNull();
         assertThat(result.period()).isEqualTo(FeedbackPeriod.WEEKLY);
-        verify(f.provider, never()).summarize(any(), any());
+        verify(f.provider, never()).summarize(any(), any(), any());
     }
 
     @Test
     void 오답만_있는_학생도_AI_총평을_받고_제출_수와_푼_문제_수가_구분되어_전달된다() {
         Fixture f = new Fixture(this);
-        when(f.provider.summarize(any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
+        when(f.provider.summarize(any(), any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
         f.onlyWrong(3);
 
-        var result = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        var result = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
 
         assertThat(result.feedback()).isNotNull();
         assertThat(result.stats().languageCounts()).isEmpty();
         assertThat(result.stats().difficultyCounts()).isEmpty();
         assertThat(result.stats().submissionCount()).isEqualTo(3);
         assertThat(result.stats().solvedCount()).isZero();
-        verify(f.provider).summarize(any(), any());
+        verify(f.provider).summarize(any(), any(), any());
     }
 
     @Test
     void 같은_사용자_기간이면_통계가_바뀌어도_캐시를_재사용하고_다른_사용자는_다시_호출한다() {
         Fixture f = new Fixture(this);
-        when(f.provider.summarize(any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
+        when(f.provider.summarize(any(), any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
         f.solved(1);
 
-        f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
-        var second = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
+        var second = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
         assertThat(second.feedback().summary()).isEqualTo("총평");
-        verify(f.provider, times(1)).summarize(any(), any());
+        verify(f.provider, times(1)).summarize(any(), any(), any());
 
         f.solved(2); // 새 제출로 통계가 바뀌어도 30분 안에는 총평을 재사용한다(통계 숫자는 실시간)
-        var third = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        var third = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
         assertThat(third.stats().languageCounts()).containsEntry(com.cocky.cockyserver.ai.dto.Language.JAVA, 2);
-        f.service.getPeriodicFeedbackWithStats(2L, FeedbackPeriod.WEEKLY); // 다른 사용자는 별도
-        verify(f.provider, times(2)).summarize(any(), any());
+        f.service.getPeriodicFeedbackWithStats(2L, FeedbackPeriod.WEEKLY, ContentLang.KO); // 다른 사용자는 별도
+        verify(f.provider, times(2)).summarize(any(), any(), any());
     }
 
     @Test
     void AI가_실패하면_통계는_그대로_총평만_null이고_실패는_캐시하지_않는다() {
         Fixture f = new Fixture(this);
-        when(f.provider.summarize(any(), any()))
+        when(f.provider.summarize(any(), any(), any()))
                 .thenThrow(new com.cocky.cockyserver.ai.port.PeriodFeedbackFailedException("boom", null))
                 .thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
         f.solved(1);
 
-        var failed = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        var failed = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
         assertThat(failed.feedback()).isNull();
         assertThat(failed.stats().languageCounts()).containsEntry(
                 com.cocky.cockyserver.ai.dto.Language.JAVA, 1);
 
-        var retried = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY);
+        var retried = f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
         assertThat(retried.feedback()).isNotNull();
-        verify(f.provider, times(2)).summarize(any(), any());
+        verify(f.provider, times(2)).summarize(any(), any(), any());
     }
 
     @Test
     void 캐시는_크기_제한을_넘으면_오래된_항목부터_버린다() {
         PeriodFeedbackCache cache = new PeriodFeedbackCache(2);
         var fb = aiFeedback(FeedbackPeriod.ROUND);
-        cache.put(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND), fb);
-        cache.put(new PeriodFeedbackCache.Key(2L, FeedbackPeriod.ROUND), fb);
-        cache.put(new PeriodFeedbackCache.Key(3L, FeedbackPeriod.ROUND), fb);
+        cache.put(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND, ContentLang.KO), fb);
+        cache.put(new PeriodFeedbackCache.Key(2L, FeedbackPeriod.ROUND, ContentLang.KO), fb);
+        cache.put(new PeriodFeedbackCache.Key(3L, FeedbackPeriod.ROUND, ContentLang.KO), fb);
 
         assertThat(cache.size()).isEqualTo(2);
-        assertThat(cache.get(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND))).isNull();
+        assertThat(cache.get(new PeriodFeedbackCache.Key(1L, FeedbackPeriod.ROUND, ContentLang.KO))).isNull();
     }
 
     @Test
     void 캐시_항목은_30분이_지나면_만료된다() {
         long[] now = {0L};
         PeriodFeedbackCache cache = new PeriodFeedbackCache(10, 30 * 60 * 1000L, () -> now[0]);
-        var key = new PeriodFeedbackCache.Key(1L, FeedbackPeriod.WEEKLY);
+        var key = new PeriodFeedbackCache.Key(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
         cache.put(key, aiFeedback(FeedbackPeriod.WEEKLY));
 
         now[0] = 29 * 60 * 1000L;
         assertThat(cache.get(key)).isNotNull();
         now[0] = 30 * 60 * 1000L;
         assertThat(cache.get(key)).isNull();
+    }
+
+    @Test
+    void 한국어와_일본어_총평은_따로_만들고_따로_캐시한다() {
+        Fixture f = new Fixture(this);
+        when(f.provider.summarize(any(), any(), any())).thenReturn(aiFeedback(FeedbackPeriod.WEEKLY));
+        f.solved(1);
+
+        for (int i = 0; i < 2; i++) {
+            f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.KO);
+            f.service.getPeriodicFeedbackWithStats(1L, FeedbackPeriod.WEEKLY, ContentLang.JA);
+        }
+
+        verify(f.provider, times(1)).summarize(any(), any(), eq(ContentLang.KO));
+        verify(f.provider, times(1)).summarize(any(), any(), eq(ContentLang.JA));
     }
 }

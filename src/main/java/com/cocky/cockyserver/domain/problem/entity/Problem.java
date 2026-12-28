@@ -1,6 +1,7 @@
 package com.cocky.cockyserver.domain.problem.entity;
 
 import com.cocky.cockyserver.domain.round.entity.Round;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityListeners;
@@ -41,6 +42,14 @@ public class Problem {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
+    /** 일본어 번역. 번역 전이면 null이고 한국어 원문을 쓴다. */
+    @Column(name = "title_ja", length = 200)
+    private String titleJa;
+
+    @Lob
+    @Column(name = "content_ja", columnDefinition = "TEXT")
+    private String contentJa;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private Language language;
@@ -64,5 +73,18 @@ public class Problem {
         this.language = language;
         this.difficulty = difficulty;
         this.aiGenerated = aiGenerated;
+    }
+
+    public void applyJapanese(String titleJa, String contentJa) {
+        this.titleJa = titleJa;
+        this.contentJa = contentJa;
+    }
+
+    public String getTitle(ContentLang lang) {
+        return lang.pick(title, titleJa);
+    }
+
+    public String getContent(ContentLang lang) {
+        return lang.pick(content, contentJa);
     }
 }

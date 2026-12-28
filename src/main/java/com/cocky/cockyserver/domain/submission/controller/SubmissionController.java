@@ -9,10 +9,12 @@ import com.cocky.cockyserver.domain.submission.dto.SubmissionSummaryResponse;
 import com.cocky.cockyserver.domain.submission.dto.WrongNoteResponse;
 import com.cocky.cockyserver.domain.submission.service.SubmissionService;
 import com.cocky.cockyserver.global.dto.PageResponse;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import com.cocky.cockyserver.global.security.UserPrincipal;
 import jakarta.validation.Valid;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -51,9 +53,10 @@ public class SubmissionController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime to,
             @RequestParam(required = false) Long problemId,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @PageableDefault(size = 20) Pageable pageable, Locale locale) {
         return ResponseEntity.ok(PageResponse.from(
-                submissionService.getMySubmissions(principal.userId(), from, to, problemId, pageable)));
+                submissionService.getMySubmissions(principal.userId(), from, to, problemId, pageable,
+                        ContentLang.from(locale))));
     }
 
     /** 난이도별 최고 점수. 항상 EASY·NORMAL·HARD 3건. */
@@ -68,21 +71,24 @@ public class SubmissionController {
     public ResponseEntity<PageResponse<WrongNoteResponse>> getMyWrongNotes(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) Boolean solved,
-            @PageableDefault(size = 20) Pageable pageable) {
+            @PageableDefault(size = 20) Pageable pageable, Locale locale) {
         return ResponseEntity.ok(PageResponse.from(
-                submissionService.getMyWrongNotes(principal.userId(), solved, pageable)));
+                submissionService.getMyWrongNotes(principal.userId(), solved, pageable, ContentLang.from(locale))));
     }
 
     @GetMapping("/me/{submissionId}")
     public ResponseEntity<SubmissionDetailResponse> getSubmission(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long submissionId) {
-        return ResponseEntity.ok(submissionService.getSubmissionDetail(principal.userId(), submissionId));
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long submissionId,
+            Locale locale) {
+        return ResponseEntity.ok(submissionService.getSubmissionDetail(principal.userId(), submissionId,
+                ContentLang.from(locale)));
     }
 
     @GetMapping("/{submissionId}/feedback")
     public ResponseEntity<SubmissionFeedbackResponse> getFeedback(
-            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long submissionId) {
-        return submissionService.getFeedback(principal.userId(), submissionId)
+            @AuthenticationPrincipal UserPrincipal principal, @PathVariable Long submissionId,
+            Locale locale) {
+        return submissionService.getFeedback(principal.userId(), submissionId, ContentLang.from(locale))
                 .map(ResponseEntity::ok)
                 .orElseGet(() -> ResponseEntity.accepted().build());
     }
