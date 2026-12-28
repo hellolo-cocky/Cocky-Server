@@ -3,6 +3,7 @@ package com.cocky.cockyserver.domain.problem.dto;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.ProblemSubmissionStats;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
@@ -20,10 +21,10 @@ public record ProblemDetailResponse(
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     public static ProblemDetailResponse of(Problem problem, ProblemSubmissionStats stats,
-                                           long timeLimitMs, int memoryLimitMb) {
+                                           long timeLimitMs, int memoryLimitMb, ContentLang lang) {
         long accepted = stats.getAcceptedUserCount();
         long attempted = stats.getAttemptedUserCount();
-        return new ProblemDetailResponse(problem.getId(), problem.getTitle(), problem.getContent(),
+        return new ProblemDetailResponse(problem.getId(), problem.getTitle(lang), problem.getContent(lang),
                 problem.getLanguage().name(), problem.getDifficulty(),
                 stats.getSubmissionCount(), accepted, attempted, acceptanceRate(accepted, attempted),
                 timeLimitMs, memoryLimitMb);

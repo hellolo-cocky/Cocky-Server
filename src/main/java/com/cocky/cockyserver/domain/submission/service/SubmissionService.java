@@ -4,6 +4,8 @@ import com.cocky.cockyserver.ai.dto.FeedbackItem;
 import com.cocky.cockyserver.ai.dto.InstantFeedback;
 import com.cocky.cockyserver.ai.port.InstantFeedbackFailedException;
 import com.cocky.cockyserver.ai.port.InstantFeedbackProvider;
+import com.cocky.cockyserver.ai.port.TranslationFailedException;
+import com.cocky.cockyserver.ai.port.Translator;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.problem.entity.Problem;
 import com.cocky.cockyserver.domain.run.exception.RunRateLimitExceededException;
@@ -36,6 +38,7 @@ import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.DifficultyBestScore;
 import com.cocky.cockyserver.domain.user.entity.User;
 import com.cocky.cockyserver.domain.user.repository.UserRepository;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -81,6 +84,7 @@ public class SubmissionService {
     private final UserRepository userRepository;
     private final JudgeService judgeService;
     private final InstantFeedbackProvider instantFeedbackProvider;
+    private final Translator translator;
     private final Clock clock;
     private final RunRateLimiter rateLimiter;
     private final TransactionTemplate readOnlyTransaction;
@@ -91,7 +95,7 @@ public class SubmissionService {
     public SubmissionService(ProblemRepository problemRepository, TestCaseRepository testCaseRepository,
                              SubmissionRepository submissionRepository, UserRepository userRepository,
                              JudgeService judgeService, InstantFeedbackProvider instantFeedbackProvider,
-                             Clock clock, PlatformTransactionManager transactionManager,
+                             Translator translator, Clock clock, PlatformTransactionManager transactionManager,
                              RunRateLimiter rateLimiter) {
         this.problemRepository = problemRepository;
         this.testCaseRepository = testCaseRepository;
@@ -99,6 +103,7 @@ public class SubmissionService {
         this.userRepository = userRepository;
         this.judgeService = judgeService;
         this.instantFeedbackProvider = instantFeedbackProvider;
+        this.translator = translator;
         this.clock = clock;
         this.rateLimiter = rateLimiter;
         this.readOnlyTransaction = new TransactionTemplate(transactionManager);
@@ -306,7 +311,8 @@ public class SubmissionService {
      * size는 {@link #MAX_HISTORY_PAGE_SIZE}로 제한. 필터는 전부 optional이고 기간은 [from, to) 반개구간.
      */
     public Page<SubmissionSummaryResponse> getMySubmissions(Long userId, OffsetDateTime from, OffsetDateTime to,
-                                                            Long problemId, Pageable pageable) {
+                                                            Long problemId, Pageable pageable,
+                                                            ContentLang lang) {
         // OffsetDateTime 비교는 오프셋이 달라도 같은 순간(instant) 기준이다.
         if (from != null && to != null && !from.isBefore(to)) {
             throw new InvalidSubmissionPeriodException(
@@ -314,7 +320,7 @@ public class SubmissionService {
         }
         return submissionRepository.findHistoryByUserId(userId, toServerTime(from), toServerTime(to), problemId,
                         toUnsortedCapped(pageable))
-                .map(SubmissionSummaryResponse::from);
+                .map(row -> SubmissionSummaryResponse.from(row, lang));
     }
 
     /** 집계 쿼리에 없는 난이도(채점 완료 제출 0건)는 null/0으로 채워 항상 EASY·NORMAL·HARD 순으로 내려준다. */
@@ -333,9 +339,9 @@ public class SubmissionService {
     }
 
     /** 정렬(최근 오답순)은 쿼리에 고정. solved가 null이면 전체를 내려준다. */
-    public Page<WrongNoteResponse> getMyWrongNotes(Long userId, Boolean solved, Pageable pageable) {
+    public Page<WrongNoteResponse> getMyWrongNotes(Long userId, Boolean solved, Pageable pageable, ContentLang lang) {
         return submissionRepository.findWrongNotesByUserId(userId, solved, toUnsortedCapped(pageable))
-                .map(WrongNoteResponse::from);
+                .map(row -> WrongNoteResponse.from(row, lang));
     }
 
     /** 클라이언트의 sort는 버리고 size를 {@link #MAX_HISTORY_PAGE_SIZE}로 제한한다. */
@@ -352,20 +358,41 @@ public class SubmissionService {
         return time == null ? null : time.atZoneSameInstant(clock.getZone()).toLocalDateTime();
     }
 
-    public SubmissionDetailResponse getSubmissionDetail(Long userId, Long submissionId) {
+    public SubmissionDetailResponse getSubmissionDetail(Long userId, Long submissionId, ContentLang lang) {
         Submission submission = submissionRepository.findDetailByIdAndUserId(submissionId, userId)
                 .orElseThrow(() -> notFound(submissionId));
-        return SubmissionDetailResponse.from(submission);
+        return SubmissionDetailResponse.from(submission, lang);
     }
 
     /** 세 점수 컬럼이 하나라도 null이면 AI 피드백이 아직 준비되지 않은 것으로 보고 비운다 — 컨트롤러가 202로 처리. */
-    public Optional<SubmissionFeedbackResponse> getFeedback(Long userId, Long submissionId) {
+    public Optional<SubmissionFeedbackResponse> getFeedback(Long userId, Long submissionId, ContentLang lang) {
         Submission submission = submissionRepository.findByIdAndUserId(submissionId, userId)
                 .orElseThrow(() -> notFound(submissionId));
         if (submission.aiScore() == null) {
             return Optional.empty();
         }
-        return Optional.of(SubmissionFeedbackResponse.from(submission));
+        return Optional.of(SubmissionFeedbackResponse.of(submission, feedbackComment(submission, lang)));
+    }
+
+    /**
+     * 일본어로 처음 볼 때 번역해 저장하고, 다음부터는 저장한 번역을 쓴다. 점수는 다시 매기지 않는다.
+     * 번역에 실패하면 한국어를 돌려주고 다음 조회 때 다시 시도한다.
+     */
+    private String feedbackComment(Submission submission, ContentLang lang) {
+        String comment = submission.getFeedbackComment();
+        if (lang != ContentLang.JA || submission.getFeedbackCommentJa() != null
+                || comment == null || comment.isBlank()) {
+            return lang.pick(comment, submission.getFeedbackCommentJa());
+        }
+        try {
+            String translated = translator.translateFeedback(comment);
+            writeTransaction.executeWithoutResult(
+                    status -> submissionRepository.updateFeedbackCommentJa(submission.getId(), translated));
+            return translated;
+        } catch (TranslationFailedException e) {
+            log.warn("피드백 번역 실패 — 한국어로 응답한다. submissionId={}: {}", submission.getId(), e.getMessage());
+            return comment;
+        }
     }
 
     /** 없는 제출과 남의 제출을 같은 404로 응답한다 — 제출 id의 존재 여부를 노출하지 않기 위해. */

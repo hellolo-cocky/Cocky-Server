@@ -4,8 +4,11 @@ import com.cocky.cockyserver.ai.client.OpenAiClient;
 import com.cocky.cockyserver.ai.config.AiConfig;
 import com.cocky.cockyserver.ai.config.ExecutorConfig;
 import com.cocky.cockyserver.ai.demo.DemoProblemGenerator;
+import com.cocky.cockyserver.ai.demo.DemoTranslator;
 import com.cocky.cockyserver.ai.port.ProblemGenerator;
+import com.cocky.cockyserver.ai.port.Translator;
 import com.cocky.cockyserver.ai.service.ProblemGeneratorService;
+import com.cocky.cockyserver.ai.service.TranslationService;
 import com.cocky.cockyserver.global.config.JacksonConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -36,6 +39,7 @@ class AiWiringTest {
         runner.withPropertyValues("ai.openai.api-key=")
                 .run(ctx -> {
                     assertInstanceOf(DemoProblemGenerator.class, ctx.getBean(ProblemGenerator.class));
+                    assertInstanceOf(DemoTranslator.class, ctx.getBean(Translator.class));
                     assertEquals(0, ctx.getBeanNamesForType(OpenAiClient.class).length);
                 });
     }
@@ -46,6 +50,7 @@ class AiWiringTest {
                 .run(ctx -> {
                     assertNotNull(ctx.getBean(OpenAiClient.class));
                     assertInstanceOf(ProblemGeneratorService.class, ctx.getBean(ProblemGenerator.class));
+                    assertInstanceOf(TranslationService.class, ctx.getBean(Translator.class));
                 });
     }
 

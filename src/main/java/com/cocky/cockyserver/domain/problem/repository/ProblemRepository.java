@@ -14,10 +14,15 @@ import org.springframework.data.repository.query.Param;
 
 public interface ProblemRepository extends JpaRepository<Problem, Long> {
 
-    // 아래 search* 쿼리의 keyword는 제목 부분 일치이고, 숫자 문자열이면 problemId 일치 문제도 함께 나온다
+    // 아래 search* 쿼리의 keyword는 제목(한국어·일본어) 부분 일치이고, 숫자 문자열이면 problemId 일치 문제도 함께 나온다
     // (cast(p.id as string) = :keyword — 숫자가 아닌 keyword는 id와 절대 같지 않아 제목 검색만 된다).
 
     List<Problem> findByRoundIdOrderByIdAsc(Long roundId);
+
+    /** 아직 일본어로 옮기지 않은 문제(최신순). 곧 공개될 새 문제가 밀리지 않게 최신 문제부터 번역한다. */
+    List<Problem> findByContentJaIsNullOrderByIdDesc(Pageable pageable);
+
+    long countByContentJaIsNull();
 
     /** 스케줄러가 "문제 0개인 비활성 회차"(전체 실패로 남은 빈 회차) 재사용 여부를 판단할 때 쓴다. */
     boolean existsByRoundId(Long roundId);
@@ -41,6 +46,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             + "and (:language is null or p.language = :language) "
             + "and (:difficulty is null or p.difficulty = :difficulty) "
             + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
+            + "or p.titleJa like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
             + "or cast(p.id as string) = :keyword) "
             + "order by p.createdAt desc, p.id desc")
     Page<Problem> searchOpenOrderByLatest(@Param("now") LocalDateTime now, @Param("language") Language language,
@@ -54,6 +60,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             + "and (:language is null or p.language = :language) "
             + "and (:difficulty is null or p.difficulty = :difficulty) "
             + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
+            + "or p.titleJa like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
             + "or cast(p.id as string) = :keyword) "
             + "order by p.createdAt desc, p.id desc")
     List<Problem> searchOpenAll(@Param("now") LocalDateTime now, @Param("language") Language language,
@@ -68,6 +75,7 @@ public interface ProblemRepository extends JpaRepository<Problem, Long> {
             + "and (:language is null or p.language = :language) "
             + "and (:difficulty is null or p.difficulty = :difficulty) "
             + "and (:keyword is null or p.title like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
+            + "or p.titleJa like concat('%', replace(replace(replace(:keyword, '!', '!!'), '%', '!%'), '_', '!_'), '%') escape '!' "
             + "or cast(p.id as string) = :keyword) "
             + "order by case p.difficulty "
             + "when com.cocky.cockyserver.domain.problem.entity.Difficulty.EASY then 0 "

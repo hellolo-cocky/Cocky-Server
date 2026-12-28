@@ -8,6 +8,7 @@ import com.cocky.cockyserver.ai.dto.PeriodFeedback;
 import com.cocky.cockyserver.ai.dto.PeriodStats;
 import com.cocky.cockyserver.ai.port.PeriodFeedbackFailedException;
 import com.cocky.cockyserver.ai.service.PeriodFeedbackService;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
@@ -61,7 +62,7 @@ class PeriodFeedbackServiceTest {
     void 성공시_PeriodFeedback을_그대로_반환한다() {
         ScriptedOpenAiClient client = new ScriptedOpenAiClient(props, VALID_JSON);
 
-        PeriodFeedback fb = new PeriodFeedbackService(client, props).summarize(Period.WEEKLY, stats());
+        PeriodFeedback fb = new PeriodFeedbackService(client, props).summarize(Period.WEEKLY, stats(), ContentLang.KO);
 
         assertEquals("이번 주 잘했음", fb.summary());
         assertEquals("다음 주제 예습", fb.studyRecommend());
@@ -73,7 +74,7 @@ class PeriodFeedbackServiceTest {
         ScriptedOpenAiClient client = new ScriptedOpenAiClient(props, new OpenAiException("500"));
 
         PeriodFeedbackFailedException ex = assertThrows(PeriodFeedbackFailedException.class,
-                () -> new PeriodFeedbackService(client, props).summarize(Period.ROUND, stats()));
+                () -> new PeriodFeedbackService(client, props).summarize(Period.ROUND, stats(), ContentLang.KO));
 
         assertInstanceOf(OpenAiException.class, ex.getCause());
         assertEquals(1, client.calls()); // 재시도 루프 없음 — 단발 호출
@@ -84,7 +85,7 @@ class PeriodFeedbackServiceTest {
         ScriptedOpenAiClient client = new ScriptedOpenAiClient(props, "이것은 JSON이 아님");
 
         PeriodFeedbackFailedException ex = assertThrows(PeriodFeedbackFailedException.class,
-                () -> new PeriodFeedbackService(client, props).summarize(Period.WEEKLY, stats()));
+                () -> new PeriodFeedbackService(client, props).summarize(Period.WEEKLY, stats(), ContentLang.KO));
 
         assertInstanceOf(com.fasterxml.jackson.core.JsonProcessingException.class, ex.getCause());
         assertEquals(1, client.calls());
@@ -96,7 +97,7 @@ class PeriodFeedbackServiceTest {
                 "{\"summary\":\"\",\"studyRecommend\":\"\"}");
 
         PeriodFeedbackFailedException ex = assertThrows(PeriodFeedbackFailedException.class,
-                () -> new PeriodFeedbackService(client, props).summarize(Period.MONTHLY, stats()));
+                () -> new PeriodFeedbackService(client, props).summarize(Period.MONTHLY, stats(), ContentLang.KO));
 
         assertInstanceOf(IllegalStateException.class, ex.getCause());
         assertEquals(1, client.calls());

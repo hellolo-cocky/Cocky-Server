@@ -5,16 +5,19 @@ import com.cocky.cockyserver.ai.demo.DemoInstantFeedback;
 import com.cocky.cockyserver.ai.demo.DemoNicknameGenerator;
 import com.cocky.cockyserver.ai.demo.DemoPeriodFeedback;
 import com.cocky.cockyserver.ai.demo.DemoProblemGenerator;
+import com.cocky.cockyserver.ai.demo.DemoTranslator;
 import com.cocky.cockyserver.ai.port.CodeExecutor;
 import com.cocky.cockyserver.ai.port.InstantFeedbackProvider;
 import com.cocky.cockyserver.ai.port.NicknameGenerator;
 import com.cocky.cockyserver.ai.port.PeriodFeedbackProvider;
 import com.cocky.cockyserver.ai.port.ProblemGenerator;
+import com.cocky.cockyserver.ai.port.Translator;
 import com.cocky.cockyserver.ai.service.InstantFeedbackService;
 import com.cocky.cockyserver.ai.service.NicknameService;
 import com.cocky.cockyserver.ai.service.PeriodFeedbackService;
 import com.cocky.cockyserver.ai.service.ProblemGeneratorService;
 import com.cocky.cockyserver.ai.service.SimilarityChecker;
+import com.cocky.cockyserver.ai.service.TranslationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -89,12 +92,20 @@ public class AiConfig {
         return new NicknameService(openAi, props);
     }
 
+    /** 문제 번역은 생성용 타임아웃을, 사용자가 기다리는 피드백 번역은 즉시 피드백용 짧은 타임아웃을 쓴다. */
+    @Bean
+    @ConditionalOnExpression(REAL)
+    public Translator translator(OpenAiClient openAi, AiProperties props, ObjectMapper objectMapper) {
+        return new TranslationService(openAi,
+                new OpenAiClient(props, objectMapper, props.instantFeedback().timeoutMs()), props);
+    }
+
     // --- 데모 구현 (키 없음) ---
 
     @Bean
     @ConditionalOnExpression(DEMO)
     public ProblemGenerator demoProblemGenerator(Environment environment) {
-        // 데모 구현 4개는 같은 조건(DEMO)으로 함께 켜지므로, 확인은 대표로 여기서 한 번만 한다.
+        // 데모 구현 5개는 같은 조건(DEMO)으로 함께 켜지므로, 확인은 대표로 여기서 한 번만 한다.
         if (environment.acceptsProfiles(Profiles.of("prod"))) {
             throw new IllegalStateException(
                     "prod 환경에서는 OPENAI_API_KEY를 설정해야 합니다 (데모 AI로 기동 불가).");
@@ -125,5 +136,11 @@ public class AiConfig {
     @ConditionalOnExpression(DEMO)
     public NicknameGenerator demoNicknameGenerator() {
         return new DemoNicknameGenerator();
+    }
+
+    @Bean
+    @ConditionalOnExpression(DEMO)
+    public Translator demoTranslator() {
+        return new DemoTranslator();
     }
 }

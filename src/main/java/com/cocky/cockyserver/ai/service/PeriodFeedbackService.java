@@ -8,6 +8,7 @@ import com.cocky.cockyserver.ai.dto.PeriodStats;
 import com.cocky.cockyserver.ai.port.PeriodFeedbackFailedException;
 import com.cocky.cockyserver.ai.port.PeriodFeedbackProvider;
 import com.cocky.cockyserver.ai.prompt.PromptTemplates;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -31,10 +32,10 @@ public class PeriodFeedbackService implements PeriodFeedbackProvider {
      * 재시도 루프는 없다(단계 2) — 단발 호출 실패면 바로 이 예외를 던진다.
      */
     @Override
-    public PeriodFeedback summarize(Period period, PeriodStats stats) {
+    public PeriodFeedback summarize(Period period, PeriodStats stats, ContentLang lang) {
         try {
             String json = openAi.chatJson(modelFor(period),
-                    PromptTemplates.PERIOD_SYSTEM,
+                    PromptTemplates.periodSystem(lang),
                     PromptTemplates.periodUser(period, stats));
             JsonNode root = mapper.readTree(json);
             String summary = root.path("summary").asText("");

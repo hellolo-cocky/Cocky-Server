@@ -3,6 +3,7 @@ package com.cocky.cockyserver.domain.submission.dto;
 import com.cocky.cockyserver.domain.problem.entity.Difficulty;
 import com.cocky.cockyserver.domain.submission.entity.Verdict;
 import com.cocky.cockyserver.domain.submission.repository.SubmissionRepository.WrongNoteRow;
+import com.cocky.cockyserver.global.i18n.ContentLang;
 import java.time.LocalDateTime;
 
 /**
@@ -14,10 +15,10 @@ public record WrongNoteResponse(
         Long problemId, String problemTitle, Difficulty difficulty, Verdict lastVerdict,
         Long lastSubmissionId, LocalDateTime lastSubmittedAt, boolean solved) {
 
-    public static WrongNoteResponse from(WrongNoteRow row) {
+    public static WrongNoteResponse from(WrongNoteRow row, ContentLang lang) {
         boolean solved = Boolean.TRUE.equals(row.getSolved());
         Verdict lastVerdict = solved ? Verdict.AC : row.getLastVerdict();
-        return new WrongNoteResponse(row.getProblemId(), row.getProblemTitle(), row.getDifficulty(),
+        return new WrongNoteResponse(row.getProblemId(), lang.pick(row.getProblemTitle(), row.getProblemTitleJa()), row.getDifficulty(),
                 lastVerdict, row.getLastSubmissionId(), row.getLastSubmittedAt(), solved);
     }
 }

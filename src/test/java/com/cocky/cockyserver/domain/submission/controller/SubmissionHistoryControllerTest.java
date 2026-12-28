@@ -1,5 +1,6 @@
 package com.cocky.cockyserver.domain.submission.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -381,5 +382,53 @@ class SubmissionHistoryControllerTest {
                         .header(HttpHeaders.AUTHORIZATION, bearer))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.size").value(100));
+    }
+
+    @Test
+    void 일본어로_요청하면_번역한_제목을_주고_번역이_없으면_한국어를_준다() throws Exception {
+        Submission submission = persistSubmission(me, Verdict.WA, 1);
+        for (String path : new String[] {"/me", "/me/wrong-notes"}) {
+            mockMvc.perform(get("/api/v1/submissions" + path).header(HttpHeaders.AUTHORIZATION, bearer)
+                            .header(HttpHeaders.ACCEPT_LANGUAGE, "ja"))
+                    .andExpect(jsonPath("$.content[0].problemTitle").value("두 수의 합"));
+        }
+
+        problem.applyJapanese("2つの数の和", "内容です");
+        entityManager.flush();
+
+        for (String path : new String[] {"/me", "/me/wrong-notes"}) {
+            mockMvc.perform(get("/api/v1/submissions" + path).header(HttpHeaders.AUTHORIZATION, bearer)
+                            .header(HttpHeaders.ACCEPT_LANGUAGE, "ja"))
+                    .andExpect(jsonPath("$.content[0].problemTitle").value("2つの数の和"));
+            mockMvc.perform(get("/api/v1/submissions" + path).header(HttpHeaders.AUTHORIZATION, bearer)
+                            .header(HttpHeaders.ACCEPT_LANGUAGE, "ko"))
+                    .andExpect(jsonPath("$.content[0].problemTitle").value("두 수의 합"));
+        }
+        mockMvc.perform(get("/api/v1/submissions/me/" + submission.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer).header(HttpHeaders.ACCEPT_LANGUAGE, "ja"))
+                .andExpect(jsonPath("$.problemTitle").value("2つの数の和"));
+        mockMvc.perform(get("/api/v1/problems/" + problem.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer).header(HttpHeaders.ACCEPT_LANGUAGE, "ja"))
+                .andExpect(jsonPath("$.title").value("2つの数の和"))
+                .andExpect(jsonPath("$.content").value("内容です"));
+        mockMvc.perform(get("/api/v1/problems").param("keyword", "2つの")
+                        .header(HttpHeaders.AUTHORIZATION, bearer).header(HttpHeaders.ACCEPT_LANGUAGE, "ja"))
+                .andExpect(jsonPath("$.content[0].title").value("2つの数の和"));
+    }
+
+    @Test
+    void 피드백은_일본어로_처음_볼_때_번역해_저장한다() throws Exception {
+        Submission submission = persistSubmission(me, Verdict.AC, 1);
+        submission.applyFeedback(BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, "잘했어요");
+        entityManager.flush();
+
+        mockMvc.perform(get("/api/v1/submissions/" + submission.getId() + "/feedback")
+                        .header(HttpHeaders.AUTHORIZATION, bearer).header(HttpHeaders.ACCEPT_LANGUAGE, "ja"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.comment").value("(デモ) 잘했어요"));
+
+        entityManager.refresh(submission);
+        assertThat(submission.getFeedbackCommentJa()).isEqualTo("(デモ) 잘했어요");
+        assertThat(submission.getFeedbackComment()).isEqualTo("잘했어요");
     }
 }

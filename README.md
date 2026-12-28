@@ -72,6 +72,7 @@ com.cocky.cockyserver
 - 매일 23:00 스케줄러가 **내일 회차**(주제 1개 + 문제 9개 = 언어 3 × 난이도 3)를 만들고, 23:30에 빠진 문제를 한 번 더 채운다. 일요일은 건너뛴다(관리자 API로 날짜를 지정하면 일요일도 가능).
 - 회차는 당일 00:00 오픈 ~ 23:59:59 마감. 주제는 **회차 단위**로 `topic_order` 1~8을 순환한다.
 - 수동 실행: `POST /api/v1/admin/scheduler/round-generation?date=YYYY-MM-DD` (ADMIN). 이미 있는 회차면 빠진 조합만 만든다.
+- 매일 23:45에 번역이 없는 문제를 최신순으로 50개까지 일본어로 옮긴다. 바로 채우려면 `POST /api/v1/admin/scheduler/problem-translation?limit=10` (ADMIN, 최대 50).
 - 일부 문제만 실패해도 성공분은 저장되고 실패는 `ai_generation_log`에 남는다(`GET /api/v1/admin/problem-generation-logs`).
 
 ### 채점 흐름
@@ -82,7 +83,15 @@ runner 자리가 없으면 대기열에서 기다리다 `JUDGE_BUSY`(503)로 응
 
 ### AI 모듈
 
-`ai.port` 인터페이스(`ProblemGenerator`, `InstantFeedbackProvider`, `PeriodFeedbackProvider`, `NicknameGenerator`)에만 의존한다. `OPENAI_API_KEY` 유무로 실제 구현(`ai.service`)과 데모 구현(`ai.demo`) 중 하나가 빈으로 등록된다.
+`ai.port` 인터페이스(`ProblemGenerator`, `InstantFeedbackProvider`, `PeriodFeedbackProvider`, `NicknameGenerator`, `Translator`)에만 의존한다. `OPENAI_API_KEY` 유무로 실제 구현(`ai.service`)과 데모 구현(`ai.demo`) 중 하나가 빈으로 등록된다.
+
+### 일본어 응답
+
+`Accept-Language: ja` 요청에는 문제 제목·본문과 AI 피드백을 일본어로 내려준다. 번역이 없거나 실패하면 한국어를 그대로 준다.
+
+- 문제: `problem.title_ja`·`content_ja`에 저장한 번역. 지문의 섹션 제목(`## 입력` 등)과 예제, 프로그램이 출력할 한국어 문구는 번역하지 않는다.
+- 제출 피드백: `GET /submissions/{id}/feedback`을 일본어로 처음 볼 때 번역해 `submission.feedback_comment_ja`에 저장한다. 점수는 다시 매기지 않는다.
+- 기간 총평: 처음부터 일본어로 만들고 한국어와 따로 캐시한다.
 
 ### 랭킹
 
