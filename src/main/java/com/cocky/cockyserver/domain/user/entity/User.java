@@ -37,16 +37,18 @@ public class User {
     @Column(nullable = false, length = 50)
     private String name;
 
-    @Column(nullable = false, columnDefinition = "TINYINT")
+    /** 학년·반·번호는 선생님(TEACHER)이면 null이다. */
+    @Column(columnDefinition = "TINYINT")
     private Integer grade;
 
-    @Column(name = "class_no", nullable = false, columnDefinition = "TINYINT")
+    @Column(name = "class_no", columnDefinition = "TINYINT")
     private Integer classNo;
 
-    @Column(nullable = false, columnDefinition = "TINYINT")
+    @Column(columnDefinition = "TINYINT")
     private Integer number;
 
-    @Column(nullable = false, length = 20)
+    /** 학생은 학과, 선생님은 소속 부서 코드. */
+    @Column(nullable = false, length = 50)
     private String department;
 
     @Enumerated(EnumType.STRING)
