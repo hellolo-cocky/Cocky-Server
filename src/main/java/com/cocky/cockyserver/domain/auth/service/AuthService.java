@@ -2,6 +2,7 @@ package com.cocky.cockyserver.domain.auth.service;
 
 import com.cocky.cockyserver.domain.auth.client.DataGsmOauthClient;
 import com.cocky.cockyserver.domain.auth.client.dto.DataGsmStudentInfo;
+import com.cocky.cockyserver.domain.auth.client.dto.DataGsmTeacherInfo;
 import com.cocky.cockyserver.domain.auth.client.dto.DataGsmUserInfoResponse;
 import com.cocky.cockyserver.domain.auth.dto.ReissueResponse;
 import com.cocky.cockyserver.domain.auth.dto.SigninResponse;
@@ -33,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private static final Set<String> INELIGIBLE_STUDENT_ROLES = Set.of("GRADUATE", "WITHDRAWN");
+    private static final String TEACHER_OBJECT_TYPE = "TEACHER";
+    private static final String ACTIVE_STATUS = "ACTIVE";
 
     private final DataGsmOauthClient dataGsmOauthClient;
     private final UserRepository userRepository;
@@ -118,37 +121,65 @@ public class AuthService {
         return claims;
     }
 
+    /** 재학생과 승인된 선생님만 가입할 수 있다. */
     private void validateSignupEligibility(DataGsmUserInfoResponse userInfo) {
-        DataGsmStudentInfo student = userInfo.student();
-        boolean eligible = Boolean.TRUE.equals(userInfo.isStudent())
-                && student != null
-                && !Boolean.TRUE.equals(student.isLeaveSchool())
-                && !INELIGIBLE_STUDENT_ROLES.contains(student.role());
-        if (!eligible) {
+        if (!isEligibleStudent(userInfo) && !isEligibleTeacher(userInfo)) {
             throw new SignupNotAllowedException("가입 대상이 아닙니다.");
         }
     }
 
-    private User syncProfile(User user, DataGsmUserInfoResponse userInfo) {
+    private boolean isEligibleStudent(DataGsmUserInfoResponse userInfo) {
         DataGsmStudentInfo student = userInfo.student();
-        user.updateProfile(student.name(), student.grade(), student.classNum(), student.number(), student.major());
+        return Boolean.TRUE.equals(userInfo.isStudent())
+                && student != null
+                && !Boolean.TRUE.equals(student.isLeaveSchool())
+                && !INELIGIBLE_STUDENT_ROLES.contains(student.role());
+    }
+
+    /** 선생님 계정은 DataGSM 관리자가 승인해야 ACTIVE가 된다. 승인 전(PENDING) 계정은 막는다. */
+    private boolean isEligibleTeacher(DataGsmUserInfoResponse userInfo) {
+        return isTeacher(userInfo)
+                && userInfo.teacher() != null
+                && ACTIVE_STATUS.equals(userInfo.status());
+    }
+
+    private boolean isTeacher(DataGsmUserInfoResponse userInfo) {
+        return TEACHER_OBJECT_TYPE.equals(userInfo.objectType());
+    }
+
+    private User syncProfile(User user, DataGsmUserInfoResponse userInfo) {
+        if (isTeacher(userInfo)) {
+            DataGsmTeacherInfo teacher = userInfo.teacher();
+            user.updateProfile(teacher.name(), null, null, null, teacher.department());
+        } else {
+            DataGsmStudentInfo student = userInfo.student();
+            user.updateProfile(student.name(), student.grade(), student.classNum(), student.number(), student.major());
+        }
         // ADMIN_EMAILS를 바꾸면 이미 가입한 사용자도 다음 로그인에 반영한다.
         // 목록이 비어 있으면(미설정) DB에서 직접 정한 관리자를 의도치 않게 강등하지 않도록 건드리지 않는다.
         if (!adminEmails.isEmpty()) {
-            user.updateRole(resolveRole(userInfo.email()));
+            user.updateRole(resolveRole(userInfo));
         }
         return user;
     }
 
-    /** 이메일은 대소문자를 구분하지 않고 비교한다. */
-    private Role resolveRole(String email) {
-        boolean admin = email != null && adminEmails.contains(email.trim().toLowerCase(Locale.ROOT));
-        return admin ? Role.ADMIN : Role.STUDENT;
+    /** 이메일은 대소문자를 구분하지 않고 비교한다. 선생님도 ADMIN_EMAILS에 있어야만 관리자가 된다. */
+    private Role resolveRole(DataGsmUserInfoResponse userInfo) {
+        String email = userInfo.email();
+        if (email != null && adminEmails.contains(email.trim().toLowerCase(Locale.ROOT))) {
+            return Role.ADMIN;
+        }
+        return isTeacher(userInfo) ? Role.TEACHER : Role.STUDENT;
     }
 
     private User registerUser(DataGsmUserInfoResponse userInfo) {
+        Role role = resolveRole(userInfo);
+        if (isTeacher(userInfo)) {
+            DataGsmTeacherInfo teacher = userInfo.teacher();
+            return userRepository.save(new User(
+                    userInfo.id(), userInfo.email(), teacher.name(), null, null, null, teacher.department(), role));
+        }
         DataGsmStudentInfo student = userInfo.student();
-        Role role = resolveRole(userInfo.email());
         User user = new User(
                 userInfo.id(),
                 userInfo.email(),

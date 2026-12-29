@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 
 import com.cocky.cockyserver.domain.auth.client.DataGsmOauthClient;
 import com.cocky.cockyserver.domain.auth.client.dto.DataGsmStudentInfo;
+import com.cocky.cockyserver.domain.auth.client.dto.DataGsmTeacherInfo;
 import com.cocky.cockyserver.domain.auth.client.dto.DataGsmUserInfoResponse;
 import com.cocky.cockyserver.domain.auth.dto.ReissueResponse;
 import com.cocky.cockyserver.domain.auth.dto.SigninResponse;
@@ -63,7 +64,7 @@ class AuthServiceTest {
     private DataGsmUserInfoResponse eligibleStudent(Long id, String email) {
         DataGsmStudentInfo student = new DataGsmStudentInfo(
                 "홍길동", 2, 3, 15, "20250315", "SW과", false, "GENERAL_STUDENT");
-        return new DataGsmUserInfoResponse(id, email, "STUDENT", true, student);
+        return new DataGsmUserInfoResponse(id, email, "USER", "ACTIVE", "STUDENT", true, student, null);
     }
 
     @Test
@@ -164,12 +165,82 @@ class AuthServiceTest {
     void nonStudentSignupIsRejected() {
         DataGsmStudentInfo student = new DataGsmStudentInfo(
                 "홍길동", 2, 3, 15, "20250315", "SW과", true, "GENERAL_STUDENT");
-        DataGsmUserInfoResponse userInfo = new DataGsmUserInfoResponse(400L, "left@gsm.hs.kr", "STUDENT", true, student);
+        DataGsmUserInfoResponse userInfo = new DataGsmUserInfoResponse(400L, "left@gsm.hs.kr", "USER", "ACTIVE", "STUDENT", true, student, null);
         when(dataGsmOauthClient.exchangeToken(CODE)).thenReturn(DATAGSM_ACCESS_TOKEN);
         when(dataGsmOauthClient.fetchUserInfo(DATAGSM_ACCESS_TOKEN)).thenReturn(userInfo);
 
         assertThrows(SignupNotAllowedException.class, () -> authService.signin(CODE));
         verify(userRepository, never()).findByDatagsmId(anyLong());
+        verify(userRepository, never()).save(any());
+    }
+
+    private DataGsmUserInfoResponse teacher(String email, String status) {
+        return new DataGsmUserInfoResponse(600L, email, "USER", status, "TEACHER", false, null,
+                new DataGsmTeacherInfo("김선생", "PROFESSIONAL_EDUCATION"));
+    }
+
+    private User signinNewTeacher(String email) {
+        when(dataGsmOauthClient.exchangeToken(CODE)).thenReturn(DATAGSM_ACCESS_TOKEN);
+        when(dataGsmOauthClient.fetchUserInfo(DATAGSM_ACCESS_TOKEN)).thenReturn(teacher(email, "ACTIVE"));
+        when(userRepository.findByDatagsmId(600L)).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jwtProvider.generateAccessToken(any(), any())).thenReturn("access-token");
+        when(jwtProvider.generateRefreshToken(any())).thenReturn("refresh-token");
+        authService.signin(CODE);
+        ArgumentCaptor<User> captor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void 선생님은_학년_반_번호_없이_TEACHER로_가입된다() {
+        User saved = signinNewTeacher("teacher@gsm.hs.kr");
+
+        assertEquals(Role.TEACHER, saved.getRole());
+        assertEquals("김선생", saved.getName());
+        assertEquals("PROFESSIONAL_EDUCATION", saved.getDepartment());
+        assertNull(saved.getGrade());
+        assertNull(saved.getClassNo());
+        assertNull(saved.getNumber());
+    }
+
+    @Test
+    void ADMIN_EMAILS에_있는_선생님은_ADMIN이_된다() {
+        assertEquals(Role.ADMIN, signinNewTeacher("admin@gsm.hs.kr").getRole());
+    }
+
+    @Test
+    void 이미_가입한_선생님은_다시_로그인해도_TEACHER로_남는다() {
+        User existing = new User(600L, "teacher@gsm.hs.kr", "옛이름", null, null, null, "GRADE", Role.TEACHER);
+        when(dataGsmOauthClient.exchangeToken(CODE)).thenReturn(DATAGSM_ACCESS_TOKEN);
+        when(dataGsmOauthClient.fetchUserInfo(DATAGSM_ACCESS_TOKEN)).thenReturn(teacher("teacher@gsm.hs.kr", "ACTIVE"));
+        when(userRepository.findByDatagsmId(600L)).thenReturn(Optional.of(existing));
+        when(jwtProvider.generateAccessToken(any(), any())).thenReturn("access-token");
+        when(jwtProvider.generateRefreshToken(any())).thenReturn("refresh-token");
+
+        authService.signin(CODE);
+
+        assertEquals(Role.TEACHER, existing.getRole());
+        assertEquals("김선생", existing.getName());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void 승인_전_선생님은_거절된다() {
+        assertSigninRejected(teacher("teacher@gsm.hs.kr", "PENDING"));
+    }
+
+    @Test
+    void 선생님_정보가_없으면_거절된다() {
+        assertSigninRejected(new DataGsmUserInfoResponse(
+                600L, "teacher@gsm.hs.kr", "USER", "ACTIVE", "TEACHER", false, null, null));
+    }
+
+    private void assertSigninRejected(DataGsmUserInfoResponse userInfo) {
+        when(dataGsmOauthClient.exchangeToken(CODE)).thenReturn(DATAGSM_ACCESS_TOKEN);
+        when(dataGsmOauthClient.fetchUserInfo(DATAGSM_ACCESS_TOKEN)).thenReturn(userInfo);
+
+        assertThrows(SignupNotAllowedException.class, () -> authService.signin(CODE));
         verify(userRepository, never()).save(any());
     }
 
@@ -197,7 +268,7 @@ class AuthServiceTest {
         DataGsmStudentInfo updatedStudent = new DataGsmStudentInfo(
                 "김철수", 2, 5, 10, "20250315", "SW과", false, "GENERAL_STUDENT");
         DataGsmUserInfoResponse userInfo =
-                new DataGsmUserInfoResponse(200L, "existing@gsm.hs.kr", "STUDENT", true, updatedStudent);
+                new DataGsmUserInfoResponse(200L, "existing@gsm.hs.kr", "USER", "ACTIVE", "STUDENT", true, updatedStudent, null);
         when(dataGsmOauthClient.exchangeToken(CODE)).thenReturn(DATAGSM_ACCESS_TOKEN);
         when(dataGsmOauthClient.fetchUserInfo(DATAGSM_ACCESS_TOKEN)).thenReturn(userInfo);
         when(userRepository.findByDatagsmId(200L)).thenReturn(Optional.of(existingUser));
